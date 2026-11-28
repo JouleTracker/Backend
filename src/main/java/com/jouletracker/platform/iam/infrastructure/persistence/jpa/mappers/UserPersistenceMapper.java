@@ -47,8 +47,10 @@ public class UserPersistenceMapper {
                 PasswordHash.of(entity.getPasswordHash()),
                 entity.getFirstName(),
                 entity.getLastName(),
+                entity.getPhone(),
                 entity.getStatus(),
                 entity.isEmailVerified(),
+                entity.getDeactivatedAt(),
                 roles
         );
     }
@@ -66,9 +68,10 @@ public class UserPersistenceMapper {
                 user.getPasswordHash().value(),
                 user.getFirstName(),
                 user.getLastName(),
-                null,
+                user.getPhone(),
                 user.getStatus(),
-                user.isEmailVerified()
+                user.isEmailVerified(),
+                user.getDeactivatedAt()
         );
 
         assignRolesToEntity(entity, user.getRoles());
@@ -86,8 +89,10 @@ public class UserPersistenceMapper {
         entity.setPasswordHash(user.getPasswordHash().value());
         entity.setFirstName(user.getFirstName());
         entity.setLastName(user.getLastName());
+        entity.setPhone(user.getPhone());
         entity.setStatus(user.getStatus());
         entity.setEmailVerified(user.isEmailVerified());
+        entity.setDeactivatedAt(user.getDeactivatedAt());
 
         Set<String> targetDbRoleNames = user.getRoles().stream()
                 .map(Role::toDbName)
