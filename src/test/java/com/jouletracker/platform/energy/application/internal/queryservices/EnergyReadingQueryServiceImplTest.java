@@ -100,8 +100,71 @@ class EnergyReadingQueryServiceImplTest {
         List<EnergyReading> readings = queryService.handle(new GetEnergyReadingsQuery(1L, ConsumptionPeriod.DAILY, 5L));
 
         assertEquals(1, readings.size());
-        assertEquals("09:15", readings.get(0).label());
+        assertEquals("09:00", readings.get(0).label());
         assertEquals(0.12, readings.get(0).kwh());
         assertEquals(0.09, readings.get(0).cost());
+    }
+
+    @Test
+    void handleWeeklyReadingsShouldAggregateMultipleMeasurementsPerDayChronologically() {
+        LocalDateTime day2Afternoon = LocalDateTime.of(2026, 11, 26, 18, 0, 0);
+        LocalDateTime day1Morning = LocalDateTime.of(2026, 11, 25, 8, 0, 0);
+        LocalDateTime day2Morning = LocalDateTime.of(2026, 11, 26, 9, 0, 0);
+
+        EnergyMeasurement m1 = new EnergyMeasurement(
+                1L, 1L, 10L, 5L, "Refrigeradora", "Electrodomésticos",
+                1.0, 1.25, 220.0, 4.5, 0.88, day2Afternoon
+        );
+        EnergyMeasurement m2 = new EnergyMeasurement(
+                2L, 1L, 10L, 5L, "Refrigeradora", "Electrodomésticos",
+                0.8, 0.75, 220.0, 3.6, 0.53, day1Morning
+        );
+        EnergyMeasurement m3 = new EnergyMeasurement(
+                3L, 1L, 11L, 6L, "Televisor", "Entretenimiento",
+                0.6, 2.10, 220.0, 2.7, 1.47, day2Morning
+        );
+
+        when(measurementRepository.findAllByUserIdAndMeasuredAtBetween(eq(1L), any(), any()))
+                .thenReturn(List.of(m1, m2, m3));
+
+        List<EnergyReading> readings = queryService.handle(new GetEnergyReadingsQuery(1L, ConsumptionPeriod.WEEKLY, null));
+
+        assertEquals(2, readings.size());
+        assertEquals("25/11", readings.get(0).label());
+        assertEquals(0.75, readings.get(0).kwh());
+        assertEquals("26/11", readings.get(1).label());
+        assertEquals(3.35, readings.get(1).kwh());
+        assertEquals(2.35, readings.get(1).cost());
+    }
+
+    @Test
+    void handleYearlyReadingsShouldAggregateMeasurementsByMonth() {
+        LocalDateTime nov1 = LocalDateTime.of(2026, 11, 5, 10, 0, 0);
+        LocalDateTime nov2 = LocalDateTime.of(2026, 11, 26, 14, 0, 0);
+        LocalDateTime oct1 = LocalDateTime.of(2026, 10, 15, 12, 0, 0);
+
+        EnergyMeasurement m1 = new EnergyMeasurement(
+                1L, 1L, 10L, 5L, "Refrigeradora", "Electrodomésticos",
+                1.0, 5.0, 220.0, 4.5, 3.5, nov1
+        );
+        EnergyMeasurement m2 = new EnergyMeasurement(
+                2L, 1L, 10L, 5L, "Refrigeradora", "Electrodomésticos",
+                1.0, 3.5, 220.0, 4.5, 2.45, nov2
+        );
+        EnergyMeasurement m3 = new EnergyMeasurement(
+                3L, 1L, 10L, 5L, "Refrigeradora", "Electrodomésticos",
+                1.0, 4.2, 220.0, 4.5, 2.94, oct1
+        );
+
+        when(measurementRepository.findAllByUserIdAndMeasuredAtBetween(eq(1L), any(), any()))
+                .thenReturn(List.of(m1, m2, m3));
+
+        List<EnergyReading> readings = queryService.handle(new GetEnergyReadingsQuery(1L, ConsumptionPeriod.YEARLY, null));
+
+        assertEquals(2, readings.size());
+        assertEquals("10/2026", readings.get(0).label());
+        assertEquals(4.2, readings.get(0).kwh());
+        assertEquals("11/2026", readings.get(1).label());
+        assertEquals(8.5, readings.get(1).kwh());
     }
 }
