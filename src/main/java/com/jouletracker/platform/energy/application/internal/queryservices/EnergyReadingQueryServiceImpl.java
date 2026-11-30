@@ -14,8 +14,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.jouletracker.platform.energy.application.internal.queryservices.ConsumptionSummaryQueryServiceImpl.resolvePeriodStart;
 import static com.jouletracker.platform.energy.application.internal.queryservices.ConsumptionSummaryQueryServiceImpl.round2;
@@ -39,26 +45,67 @@ public class EnergyReadingQueryServiceImpl implements EnergyReadingQueryService 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime start = resolvePeriodStart(now, period);
 
-        List<EnergyMeasurement> measurements = query.deviceId() != null
+        List<EnergyMeasurement> measurements = (query.deviceId() != null
                 ? measurementRepository.findAllByUserIdAndDeviceIdAndMeasuredAtBetween(query.userId(), query.deviceId(), start, now)
-                : measurementRepository.findAllByUserIdAndMeasuredAtBetween(query.userId(), start, now);
-
-        DateTimeFormatter formatter = period == ConsumptionPeriod.DAILY
-                ? DateTimeFormatter.ofPattern("HH:mm")
-                : DateTimeFormatter.ofPattern("dd/MM");
-
-        return measurements.stream()
-                .map(m -> new EnergyReading(
-                        m.getId(),
-                        m.getMeasuredAt().format(formatter),
-                        m.getMeasuredAt(),
-                        round2(m.getEnergyKwh()),
-                        round2(m.getPowerKw()),
-                        round2(m.getCost()),
-                        m.getDeviceId(),
-                        m.getDeviceName()
-                ))
+                : measurementRepository.findAllByUserIdAndMeasuredAtBetween(query.userId(), start, now))
+                .stream()
+                .sorted(Comparator.comparing(EnergyMeasurement::getMeasuredAt))
                 .toList();
+
+        return aggregateByPeriod(measurements, period, query.deviceId());
+    }
+
+    private List<EnergyReading> aggregateByPeriod(
+            List<EnergyMeasurement> measurements,
+            ConsumptionPeriod period,
+            Long deviceId) {
+        if (measurements.isEmpty()) {
+            return List.of();
+        }
+
+        DateTimeFormatter formatter = switch (period) {
+            case DAILY -> DateTimeFormatter.ofPattern("HH:00");
+            case WEEKLY, MONTHLY -> DateTimeFormatter.ofPattern("dd/MM");
+            case YEARLY -> DateTimeFormatter.ofPattern("MM/yyyy");
+        };
+
+        Map<LocalDateTime, List<EnergyMeasurement>> buckets = new LinkedHashMap<>();
+        for (EnergyMeasurement measurement : measurements) {
+            LocalDateTime bucketTime = resolveBucketTime(measurement.getMeasuredAt(), period);
+            buckets.computeIfAbsent(bucketTime, ignored -> new ArrayList<>()).add(measurement);
+        }
+
+        List<EnergyReading> aggregated = new ArrayList<>(buckets.size());
+        for (Map.Entry<LocalDateTime, List<EnergyMeasurement>> entry : buckets.entrySet()) {
+            LocalDateTime bucketTime = entry.getKey();
+            List<EnergyMeasurement> group = entry.getValue();
+            EnergyMeasurement first = group.get(0);
+
+            double totalKwh = round2(group.stream().mapToDouble(EnergyMeasurement::getEnergyKwh).sum());
+            double avgPowerKw = round2(group.stream().mapToDouble(EnergyMeasurement::getPowerKw).average().orElse(0.0));
+            double totalCost = round2(group.stream().mapToDouble(EnergyMeasurement::getCost).sum());
+
+            aggregated.add(new EnergyReading(
+                    first.getId(),
+                    bucketTime.format(formatter),
+                    bucketTime,
+                    totalKwh,
+                    avgPowerKw,
+                    totalCost,
+                    deviceId != null ? first.getDeviceId() : null,
+                    deviceId != null ? first.getDeviceName() : null
+            ));
+        }
+
+        return aggregated;
+    }
+
+    private static LocalDateTime resolveBucketTime(LocalDateTime measuredAt, ConsumptionPeriod period) {
+        return switch (period) {
+            case DAILY -> measuredAt.truncatedTo(ChronoUnit.HOURS);
+            case WEEKLY, MONTHLY -> measuredAt.toLocalDate().atStartOfDay();
+            case YEARLY -> YearMonth.from(measuredAt).atDay(1).atStartOfDay();
+        };
     }
 
     @Override

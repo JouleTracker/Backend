@@ -40,25 +40,31 @@ public class DeviceDistributionQueryServiceImpl implements DeviceDistributionQue
         double grandTotalKwh = measurements.stream().mapToDouble(EnergyMeasurement::getEnergyKwh).sum();
 
         Map<String, List<EnergyMeasurement>> groupedByDevice = measurements.stream()
-                .collect(Collectors.groupingBy(m -> m.getDeviceName() != null ? m.getDeviceName() : "Dispositivo General"));
+                .collect(Collectors.groupingBy(m -> m.getDeviceId() != null
+                        ? "id:" + m.getDeviceId()
+                        : "name:" + (m.getDeviceName() != null ? m.getDeviceName() : "Dispositivo General")));
 
-        return groupedByDevice.entrySet().stream()
-                .map(entry -> {
-                    List<EnergyMeasurement> group = entry.getValue();
-                    EnergyMeasurement sample = group.getFirst();
+        return groupedByDevice.values().stream()
+                .map(group -> {
+                    EnergyMeasurement sample = group.stream()
+                            .filter(m -> m.getDeviceName() != null && !m.getDeviceName().startsWith("Sensor IoT #"))
+                            .findFirst()
+                            .orElse(group.getFirst());
+                    String displayName = sample.getDeviceName() != null ? sample.getDeviceName() : "Dispositivo General";
                     double deviceKwh = round2(group.stream().mapToDouble(EnergyMeasurement::getEnergyKwh).sum());
                     double deviceCost = EnergyMeasurement.calculateCost(deviceKwh);
                     double percentage = grandTotalKwh > 0 ? round2((deviceKwh / grandTotalKwh) * 100.0) : 0.0;
 
                     return new DeviceDistribution(
                             sample.getDeviceId(),
-                            entry.getKey(),
+                            displayName,
                             sample.getDeviceCategory(),
                             deviceKwh,
                             deviceCost,
                             percentage
                     );
                 })
+                .filter(item -> item.totalKwh() > 0.0)
                 .sorted(Comparator.comparingDouble(DeviceDistribution::totalKwh).reversed())
                 .toList();
     }
