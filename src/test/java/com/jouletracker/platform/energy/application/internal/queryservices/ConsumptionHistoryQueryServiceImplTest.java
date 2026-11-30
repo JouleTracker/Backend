@@ -50,4 +50,27 @@ class ConsumptionHistoryQueryServiceImplTest {
         assertEquals("Standby", results.get(2).status());
         assertEquals("Off", results.get(3).status());
     }
+
+    @Test
+    void handleShouldAggregateMultipleMeasurementsFromSameDayIntoSingleRow() {
+        LocalDateTime from = LocalDateTime.of(2026, 11, 25, 0, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 11, 27, 23, 59, 59);
+
+        EnergyMeasurement tv = new EnergyMeasurement(1L, 1L, 10L, 5L, "TV", "Home", 0.15, 0.30, 220.0, 0.68, 0.21, LocalDateTime.of(2026, 11, 26, 15, 0));
+        EnergyMeasurement ac = new EnergyMeasurement(2L, 1L, 11L, 6L, "A/C", "HVAC", 1.20, 2.40, 220.0, 5.45, 1.68, LocalDateTime.of(2026, 11, 26, 16, 0));
+        EnergyMeasurement prevDay = new EnergyMeasurement(3L, 1L, 10L, 5L, "TV", "Home", 0.15, 0.50, 220.0, 0.68, 0.35, LocalDateTime.of(2026, 11, 25, 12, 0));
+
+        when(measurementRepository.findAllByUserIdAndMeasuredAtBetween(eq(1L), eq(from), eq(to)))
+                .thenReturn(List.of(tv, ac, prevDay));
+
+        List<ConsumptionHistory> results = queryService.handle(
+                new GetConsumptionHistoryQuery(1L, ConsumptionPeriod.WEEKLY, null, from, to)
+        );
+
+        assertEquals(2, results.size());
+        assertEquals(2.70, results.get(0).energyKwh());
+        assertEquals(1.89, results.get(0).cost());
+        assertEquals("Normal", results.get(0).status());
+        assertEquals(0.50, results.get(1).energyKwh());
+    }
 }
