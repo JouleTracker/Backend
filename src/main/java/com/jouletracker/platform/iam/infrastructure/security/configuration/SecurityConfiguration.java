@@ -97,6 +97,8 @@ public class SecurityConfiguration {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(auth -> auth
+                        // Public root redirect and health check endpoints
+                        .requestMatchers(HttpMethod.GET, "/", "/health").permitAll()
                         // Public IAM authentication, verification, and password recovery endpoints
                         .requestMatchers(HttpMethod.POST, "/api/v1/authentication/sign-up").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/authentication/sign-in").permitAll()
