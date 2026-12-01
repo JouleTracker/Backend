@@ -9,6 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -91,5 +93,29 @@ public class EnergyContextFacade {
                         BigDecimal.ZERO,
                         BigDecimal::add
                 );
+    }
+
+    /**
+     * Aggregates total kWh recorded per device for a user over the last {@code days} days.
+     */
+    public Map<Long, Double> fetchRecentDeviceConsumptionKwh(Long userId, int days) {
+        if (userId == null || userId <= 0 || days <= 0) {
+            return Map.of();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime start = now.minusDays(days);
+
+        Map<Long, Double> totals = new LinkedHashMap<>();
+        for (EnergyMeasurement measurement : measurementRepository.findAllByUserIdAndMeasuredAtBetween(userId, start, now)) {
+            if (measurement.getDeviceId() == null || measurement.getEnergyKwh() == null) {
+                continue;
+            }
+            double kwh = measurement.getEnergyKwh();
+            if (!Double.isFinite(kwh) || kwh <= 0.0) {
+                continue;
+            }
+            totals.merge(measurement.getDeviceId(), kwh, Double::sum);
+        }
+        return Map.copyOf(totals);
     }
 }
