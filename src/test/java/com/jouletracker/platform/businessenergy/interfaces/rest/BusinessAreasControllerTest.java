@@ -4,18 +4,23 @@ package com.jouletracker.platform.businessenergy.interfaces.rest;
 import com.jouletracker.platform.businessenergy.application.commandservices.BusinessAreaCommandService;
 import com.jouletracker.platform.businessenergy.application.queryservices.BusinessAreaQueryService;
 import com.jouletracker.platform.businessenergy.domain.model.aggregates.BusinessArea;
+import com.jouletracker.platform.businessenergy.domain.model.commands.CreateBusinessAreaCommand;
+import com.jouletracker.platform.businessenergy.domain.model.commands.UpdateBusinessAreaCommand;
 import com.jouletracker.platform.businessenergy.domain.model.entities.BusinessAreaMetrics;
 import com.jouletracker.platform.businessenergy.domain.model.entities.BusinessDashboardMetrics;
 import com.jouletracker.platform.businessenergy.domain.model.queries.GetBusinessAreaByIdQuery;
 import com.jouletracker.platform.businessenergy.domain.model.queries.GetBusinessAreaMetricsByIdQuery;
 import com.jouletracker.platform.businessenergy.domain.model.queries.GetBusinessDashboardMetricsQuery;
 import com.jouletracker.platform.iam.infrastructure.security.authentication.AuthenticatedUserDetails;
+import com.jouletracker.platform.shared.application.result.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,9 +29,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -247,6 +255,81 @@ class BusinessAreasControllerTest {
                 .andExpect(jsonPath("$.notificationRecipients[0]")
                         .value("admin@example.com"))
                 .andExpect(jsonPath("$.notificationRecipients[1]")
-                        .value("supervisor@example.com"));
+                        .value("supervisor@example.com"))
+                .andExpect(jsonPath("$.criticalAlertRecipients.length()")
+                        .value(2))
+                .andExpect(jsonPath("$.criticalAlertRecipients[0]")
+                        .value("admin@example.com"));
+    }
+
+    @Test
+    void createBusinessAreaShouldAcceptDelimitedCriticalAlertRecipientsString() throws Exception {
+        authenticateUser(1L);
+
+        BusinessArea saved = new BusinessArea(
+                11L, 1L, "Salón Principal", "Piso 1", "Zona comercial", "storefront"
+        );
+        saved.replaceNotificationRecipients(List.of(
+                "jefe@mype.pe",
+                "ops@mype.pe",
+                "soporte@mype.pe",
+                "gerencia@mype.pe"
+        ));
+
+        when(commandService.handle(any(CreateBusinessAreaCommand.class)))
+                .thenReturn(Result.success(saved));
+
+        mockMvc.perform(post("/api/v1/business-areas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Salón Principal",
+                                  "floor": "Piso 1",
+                                  "description": "Zona comercial",
+                                  "icon": "storefront",
+                                  "criticalAlertRecipients": "jefe@mype.pe, ops@mype.pe; soporte@mype.pe\\ngerencia@mype.pe"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.notificationRecipients.length()").value(4))
+                .andExpect(jsonPath("$.criticalAlertRecipients.length()").value(4));
+
+        ArgumentCaptor<CreateBusinessAreaCommand> captor = ArgumentCaptor.forClass(CreateBusinessAreaCommand.class);
+        verify(commandService).handle(captor.capture());
+        assertEquals(
+                List.of("jefe@mype.pe", "ops@mype.pe", "soporte@mype.pe", "gerencia@mype.pe"),
+                captor.getValue().notificationRecipients()
+        );
+    }
+
+    @Test
+    void updateBusinessAreaShouldAcceptDelimitedCriticalAlertRecipientsString() throws Exception {
+        authenticateUser(1L);
+
+        BusinessArea updated = new BusinessArea(
+                11L, 1L, "Salón Principal", "Piso 1", "Zona comercial", "storefront"
+        );
+        updated.replaceNotificationRecipients(List.of("alertas@mype.pe", "gerente@mype.pe"));
+
+        when(commandService.handle(any(UpdateBusinessAreaCommand.class)))
+                .thenReturn(Result.success(updated));
+
+        mockMvc.perform(put("/api/v1/business-areas/11")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Salón Principal",
+                                  "criticalAlertRecipients": "alertas@mype.pe; gerente@mype.pe"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.criticalAlertRecipients.length()").value(2));
+
+        ArgumentCaptor<UpdateBusinessAreaCommand> captor = ArgumentCaptor.forClass(UpdateBusinessAreaCommand.class);
+        verify(commandService).handle(captor.capture());
+        assertEquals(
+                List.of("alertas@mype.pe", "gerente@mype.pe"),
+                captor.getValue().notificationRecipients()
+        );
     }
 }

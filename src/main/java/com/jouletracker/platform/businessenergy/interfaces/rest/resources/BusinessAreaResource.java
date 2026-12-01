@@ -1,6 +1,7 @@
 
 package com.jouletracker.platform.businessenergy.interfaces.rest.resources;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
@@ -63,6 +64,14 @@ public record BusinessAreaResource(
                 notificationRecipients = notificationRecipients != null
                         ? List.copyOf(notificationRecipients)
                         : List.of();
+        }
+
+        /**
+         * Alias exposing the configured critical alert recipients for frontend consumers.
+         */
+        @JsonProperty("criticalAlertRecipients")
+        public List<String> criticalAlertRecipients() {
+                return notificationRecipients;
         }
 
         /**

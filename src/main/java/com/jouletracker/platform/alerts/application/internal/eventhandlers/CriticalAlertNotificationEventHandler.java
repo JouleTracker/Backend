@@ -29,7 +29,7 @@ public class CriticalAlertNotificationEventHandler {
 
     public CriticalAlertNotificationEventHandler(
             CriticalAlertNotificationService notificationService,
-            @Value("${application.notifications.critical-email-enabled:false}")
+            @Value("${application.notifications.critical-email-enabled:true}")
             boolean notificationsEnabled) {
 
         this.notificationService = notificationService;

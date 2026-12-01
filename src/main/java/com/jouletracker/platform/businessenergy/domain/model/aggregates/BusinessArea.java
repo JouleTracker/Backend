@@ -25,6 +25,9 @@ public class BusinessArea extends AbstractDomainAggregateRoot<BusinessArea> {
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
+    private static final Pattern RECIPIENT_DELIMITER_PATTERN =
+            Pattern.compile("[,;\\r\\n]+");
+
     private Long id;
     private Long userId;
     private String name;
@@ -158,8 +161,16 @@ public class BusinessArea extends AbstractDomainAggregateRoot<BusinessArea> {
 
         Set<String> validatedRecipients = new LinkedHashSet<>();
 
-        for (String email : emails) {
-            validatedRecipients.add(normalizeEmail(email));
+        for (String entry : emails) {
+            if (entry != null && RECIPIENT_DELIMITER_PATTERN.matcher(entry).find()) {
+                for (String token : RECIPIENT_DELIMITER_PATTERN.split(entry)) {
+                    if (!token.isBlank()) {
+                        validatedRecipients.add(normalizeEmail(token));
+                    }
+                }
+            } else {
+                validatedRecipients.add(normalizeEmail(entry));
+            }
         }
 
         notificationRecipients.clear();

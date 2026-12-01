@@ -1,12 +1,16 @@
 
 package com.jouletracker.platform.businessenergy.interfaces.rest.resources;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Request body to register a new physical business area.
@@ -49,8 +53,10 @@ public record CreateBusinessAreaResource(
         )
         Long userId,
 
+        @JsonAlias({"criticalAlertRecipients", "alertRecipients"})
+        @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
         @Schema(
-                description = "Shared notification recipient email addresses",
+                description = "Shared critical alert recipient email addresses (array or comma/semicolon/newline-separated string)",
                 example = "[\"admin@example.com\", \"supervisor@example.com\"]"
         )
         List<
@@ -61,6 +67,37 @@ public record CreateBusinessAreaResource(
                 > notificationRecipients
 
 ) {
+
+        private static final Pattern RECIPIENT_DELIMITERS = Pattern.compile("[,;\\r\\n]+");
+
+        public CreateBusinessAreaResource {
+                notificationRecipients = parseRecipients(notificationRecipients);
+        }
+
+        private static List<String> parseRecipients(List<String> raw) {
+                if (raw == null || raw.isEmpty()) {
+                        return List.of();
+                }
+                List<String> parsed = new ArrayList<>();
+                for (String entry : raw) {
+                        if (entry == null) {
+                                continue;
+                        }
+                        if (entry.isBlank()) {
+                                if (raw.size() > 1) {
+                                        parsed.add(entry);
+                                }
+                                continue;
+                        }
+                        for (String token : RECIPIENT_DELIMITERS.split(entry)) {
+                                String trimmed = token.trim();
+                                if (!trimmed.isEmpty()) {
+                                        parsed.add(trimmed);
+                                }
+                        }
+                }
+                return List.copyOf(parsed);
+        }
 
         /**
          * Maintains compatibility with existing resource constructors.

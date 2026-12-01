@@ -5,12 +5,14 @@ import com.jouletracker.platform.businessenergy.domain.model.aggregates.Business
 import com.jouletracker.platform.businessenergy.domain.model.commands.CreateBusinessAreaCommand;
 import com.jouletracker.platform.businessenergy.domain.model.commands.DeleteBusinessAreaCommand;
 import com.jouletracker.platform.businessenergy.domain.model.commands.UpdateBusinessAreaCommand;
+import com.jouletracker.platform.businessenergy.domain.model.events.BusinessAreaCriticalRecipientsConfiguredEvent;
 import com.jouletracker.platform.businessenergy.domain.repositories.BusinessAreaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
 import java.util.Optional;
@@ -272,5 +274,36 @@ class BusinessAreaCommandServiceImplTest {
                 "Área comercial",
                 "restaurant"
         );
+    }
+
+    @Test
+    void shouldParseDelimitedRecipientsAndPublishConfiguredEvent() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        var serviceWithPublisher = new BusinessAreaCommandServiceImpl(businessAreaRepository, publisher);
+
+        var command = new CreateBusinessAreaCommand(
+                1L,
+                "Salón Principal",
+                "Piso 1",
+                "Zona de atención",
+                "storefront",
+                List.of("ops@mype.pe, jefe@mype.pe; soporte@mype.pe\ngerencia@mype.pe")
+        );
+
+        when(businessAreaRepository.save(any(BusinessArea.class))).thenAnswer(invocation -> {
+            BusinessArea saved = invocation.getArgument(0);
+            saved.setId(42L);
+            return saved;
+        });
+
+        var result = serviceWithPublisher.handle(command);
+
+        assertTrue(result.isSuccess());
+        var area = result.toOptional().orElseThrow();
+        assertEquals(
+                Set.of("ops@mype.pe", "jefe@mype.pe", "soporte@mype.pe", "gerencia@mype.pe"),
+                area.getNotificationRecipients()
+        );
+        verify(publisher).publishEvent(new BusinessAreaCriticalRecipientsConfiguredEvent(42L, 1L));
     }
 }
