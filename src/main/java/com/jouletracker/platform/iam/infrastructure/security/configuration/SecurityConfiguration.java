@@ -24,6 +24,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -129,19 +130,23 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Configures CORS policy restricting allowed origins to the configured frontend application.
+     * Configures CORS policy restricting allowed origins to the configured frontend application,
+     * explicitly permitting the deployed Render production frontend and local Angular dev server.
      *
      * @return the configured CorsConfigurationSource
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         var configuration = new CorsConfiguration();
-        var allowedOrigins = Arrays.stream(applicationProperties.getFrontendUrl().split(","))
+        var allowedOrigins = new LinkedHashSet<String>();
+        Arrays.stream(applicationProperties.getFrontendUrl().split(","))
                 .map(String::trim)
                 .map(origin -> origin.replaceAll("/+$", ""))
                 .filter(origin -> !origin.isEmpty())
-                .toList();
-        configuration.setAllowedOrigins(allowedOrigins);
+                .forEach(allowedOrigins::add);
+        allowedOrigins.add(ApplicationProperties.DEFAULT_PRODUCTION_FRONTEND_URL);
+        allowedOrigins.add("http://localhost:4200");
+        configuration.setAllowedOrigins(List.copyOf(allowedOrigins));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Authorization",

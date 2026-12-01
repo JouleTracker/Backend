@@ -43,7 +43,7 @@ class BillingUseCasesTest {
     @BeforeEach
     void setUp() {
         applicationProperties = new ApplicationProperties();
-        applicationProperties.setFrontendUrl("https://jouletrackerfront.onrender.com,http://localhost:4200");
+        applicationProperties.setFrontendUrl("https://jouletracker-front.onrender.com,http://localhost:4200");
 
         createCheckoutSessionUseCase = new CreateCheckoutSessionUseCaseImpl(
                 subscriptionRepository,
@@ -69,8 +69,8 @@ class BillingUseCasesTest {
                 eq(10L),
                 eq("user@jouletracker.com"),
                 eq(SubscriptionPlan.PLUS),
-                eq("https://jouletrackerfront.onrender.com/inicio?checkout=success&session_id={CHECKOUT_SESSION_ID}"),
-                eq("https://jouletrackerfront.onrender.com/inicio?checkout=cancelled")
+                eq("https://jouletracker-front.onrender.com/inicio?checkout=success&session_id={CHECKOUT_SESSION_ID}"),
+                eq("https://jouletracker-front.onrender.com/inicio?checkout=cancelled")
         )).thenReturn(new StripeCheckoutGateway.CheckoutSessionCreated(
                 "cs_test_123",
                 "https://checkout.stripe.com/c/pay/cs_test_123",
