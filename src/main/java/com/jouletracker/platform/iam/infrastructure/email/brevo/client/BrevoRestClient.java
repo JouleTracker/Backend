@@ -7,16 +7,22 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
 /**
  * HTTP client communicating with the Brevo v3 Transactional Email REST endpoint.
  *
- * <p>Built using Spring's native {@link RestClient} to ensure lightweight execution
- * and high concurrency compatibility with Project Loom virtual threads.</p>
+ * <p>Built using Spring's {@link RestClient} backed by Java 21's {@link HttpClient}
+ * (HTTP/2 with persistent connection pooling and virtual threads) to avoid repeated
+ * TLS handshakes and carrier thread pinning.</p>
  */
 @Component
 @NullMarked
@@ -31,9 +37,13 @@ public class BrevoRestClient {
     @Autowired
     public BrevoRestClient(BrevoProperties properties) {
         this.properties = properties;
-        var requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(properties.getConnectTimeoutSeconds()));
-        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(properties.getReadTimeoutSeconds()));
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_2)
+                .connectTimeout(Duration.ofSeconds(properties.getConnectTimeoutSeconds()))
+                .executor(Executors.newVirtualThreadPerTaskExecutor())
+                .build();
+        var requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofSeconds(properties.getReadTimeoutSeconds()));
         this.restClient = RestClient.builder()
                 .baseUrl(properties.getApiUrl())
                 .requestFactory(requestFactory)
@@ -71,6 +81,7 @@ public class BrevoRestClient {
             );
         }
 
+        long startedAtNanos = System.nanoTime();
         try {
             ResponseEntity<Void> response = restClient.post()
                     .header("api-key", properties.getApiKey())
@@ -78,10 +89,12 @@ public class BrevoRestClient {
                     .retrieve()
                     .toBodilessEntity();
 
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos);
+
             if (!response.getStatusCode().is2xxSuccessful()) {
                 LOGGER.error(
-                        "La API de Brevo devolvió un estado HTTP no exitoso: {} (endpoint={}, remitente={}).",
-                        response.getStatusCode().value(), apiUrl, senderEmail
+                        "La API de Brevo devolvió un estado HTTP no exitoso: {} en {} ms (endpoint={}, remitente={}).",
+                        response.getStatusCode().value(), elapsedMs, apiUrl, senderEmail
                 );
                 throw new IllegalStateException(
                         "Error al enviar correo transaccional vía Brevo: estado HTTP " + response.getStatusCode().value()
@@ -89,14 +102,15 @@ public class BrevoRestClient {
             }
 
             LOGGER.info(
-                    "La API de Brevo aceptó el correo transaccional con estado HTTP {} (remitente={}).",
-                    response.getStatusCode().value(), senderEmail
+                    "La API de Brevo aceptó el correo transaccional con estado HTTP {} en {} ms (remitente={}).",
+                    response.getStatusCode().value(), elapsedMs, senderEmail
             );
         } catch (RestClientResponseException ex) {
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos);
             String responseBody = sanitizeResponseBody(ex.getResponseBodyAsString());
             LOGGER.error(
-                    "La API de Brevo rechazó el envío con estado HTTP {} (endpoint={}, remitente={}, detalle='{}').",
-                    ex.getStatusCode().value(), apiUrl, senderEmail, responseBody
+                    "La API de Brevo rechazó el envío con estado HTTP {} en {} ms (endpoint={}, remitente={}, detalle='{}').",
+                    ex.getStatusCode().value(), elapsedMs, apiUrl, senderEmail, responseBody
             );
             throw new IllegalStateException(
                     "Error al enviar correo transaccional vía Brevo: HTTP " + ex.getStatusCode().value(), ex
@@ -104,9 +118,10 @@ public class BrevoRestClient {
         } catch (IllegalStateException ex) {
             throw ex;
         } catch (Exception ex) {
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos);
             LOGGER.error(
-                    "Error inesperado al conectar con la API de Brevo (endpoint={}, remitente={}, causa={}: {}).",
-                    apiUrl, senderEmail, ex.getClass().getSimpleName(), ex.getMessage(), ex
+                    "Error inesperado al conectar con la API de Brevo tras {} ms (endpoint={}, remitente={}, causa={}: {}).",
+                    elapsedMs, apiUrl, senderEmail, ex.getClass().getSimpleName(), ex.getMessage(), ex
             );
             throw new IllegalStateException("Error inesperado de conexión durante el envío de correo vía Brevo", ex);
         }
