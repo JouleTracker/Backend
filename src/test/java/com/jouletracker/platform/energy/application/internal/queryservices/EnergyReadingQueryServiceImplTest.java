@@ -1,5 +1,6 @@
 package com.jouletracker.platform.energy.application.internal.queryservices;
 
+import com.jouletracker.platform.devices.interfaces.acl.DeviceTelemetrySnapshot;
 import com.jouletracker.platform.devices.interfaces.acl.DevicesContextFacade;
 import com.jouletracker.platform.energy.domain.model.aggregates.EnergyMeasurement;
 import com.jouletracker.platform.energy.domain.model.entities.EnergyReading;
@@ -166,5 +167,34 @@ class EnergyReadingQueryServiceImplTest {
         assertEquals(4.2, readings.get(0).kwh());
         assertEquals("11/2026", readings.get(1).label());
         assertEquals(8.5, readings.get(1).kwh());
+    }
+
+    @Test
+    void handleDailyReadingsShouldInterpolateHourlySeriesFromDeviceConsumptionWhenTodayHasNoMeasurements() {
+        when(measurementRepository.findAllByUserIdAndMeasuredAtBetween(eq(2L), any(), any()))
+                .thenReturn(List.of());
+        when(devicesContextFacade.fetchDevicesByUserId(2L)).thenReturn(List.of(
+                new DeviceTelemetrySnapshot(1L, 2L, "Congeladora Comercial", "Cocina Industrial", "Refrigeración", true, 0.62, 0.80, 8.90, 1L),
+                new DeviceTelemetrySnapshot(2L, 2L, "Aire Acondicionado Local", "Salón Principal", "Climatización", true, 1.85, 1.60, 11.20, 2L)
+        ));
+
+        List<EnergyReading> readings = queryService.handle(new GetEnergyReadingsQuery(2L, ConsumptionPeriod.DAILY, null));
+
+        assertFalse(readings.isEmpty());
+        assertEquals("00:00", readings.getFirst().label());
+        double summedKwh = Math.round(readings.stream().mapToDouble(EnergyReading::kwh).sum() * 100.0) / 100.0;
+        assertEquals(20.10, summedKwh, 0.05);
+        assertTrue(readings.stream().allMatch(r -> r.kwh() >= 0.0 && r.cost() >= 0.0));
+    }
+
+    @Test
+    void handleDailyReadingsShouldReturnEmptyWhenNoMeasurementsAndNoDevicesExist() {
+        when(measurementRepository.findAllByUserIdAndMeasuredAtBetween(eq(99L), any(), any()))
+                .thenReturn(List.of());
+        when(devicesContextFacade.fetchDevicesByUserId(99L)).thenReturn(List.of());
+
+        List<EnergyReading> readings = queryService.handle(new GetEnergyReadingsQuery(99L, ConsumptionPeriod.DAILY, null));
+
+        assertTrue(readings.isEmpty());
     }
 }

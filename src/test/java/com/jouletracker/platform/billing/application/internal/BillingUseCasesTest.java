@@ -43,7 +43,7 @@ class BillingUseCasesTest {
     @BeforeEach
     void setUp() {
         applicationProperties = new ApplicationProperties();
-        applicationProperties.setFrontendUrl("https://jouletrackerfront.onrender.com,http://localhost:4200");
+        applicationProperties.setFrontendUrl("https://jouletracker-front.onrender.com,http://localhost:4200");
 
         createCheckoutSessionUseCase = new CreateCheckoutSessionUseCaseImpl(
                 subscriptionRepository,
@@ -69,8 +69,8 @@ class BillingUseCasesTest {
                 eq(10L),
                 eq("user@jouletracker.com"),
                 eq(SubscriptionPlan.PLUS),
-                eq("https://jouletrackerfront.onrender.com/inicio?checkout=success&session_id={CHECKOUT_SESSION_ID}"),
-                eq("https://jouletrackerfront.onrender.com/inicio?checkout=cancelled")
+                eq("https://jouletracker-front.onrender.com/inicio?checkout=success&session_id={CHECKOUT_SESSION_ID}"),
+                eq("https://jouletracker-front.onrender.com/inicio?checkout=cancelled")
         )).thenReturn(new StripeCheckoutGateway.CheckoutSessionCreated(
                 "cs_test_123",
                 "https://checkout.stripe.com/c/pay/cs_test_123",
@@ -174,5 +174,47 @@ class BillingUseCasesTest {
         verify(subscriptionRepository).save(argThat(sub ->
                 sub.getPlan() == SubscriptionPlan.PLUS && "cus_hook_1".equals(sub.getStripeCustomerId())
         ));
+    }
+
+    @Test
+    @DisplayName("Should return NONE and null plan for new user without subscription")
+    void shouldReturnNoneForNewUser() {
+        var getUseCase = new GetCurrentSubscriptionUseCaseImpl(subscriptionRepository);
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.empty());
+
+        var result = getUseCase.handle(10L);
+
+        assertThat(result.plan()).isNull();
+        assertThat(result.planCode()).isNull();
+        assertThat(result.status()).isEqualTo("NONE");
+        assertThat(result.currentPeriodStart()).isNull();
+        assertThat(result.currentPeriodEnd()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should cancel active subscription to null plan and reject cancel when no active subscription")
+    void shouldCancelActiveSubscriptionAndRejectDuplicateCancellation() {
+        var cancelUseCase = new CancelSubscriptionUseCaseImpl(subscriptionRepository);
+
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.empty());
+        assertThat(cancelUseCase.handle(10L).isFailure()).isTrue();
+
+        var activeSub = Subscription.createNone(10L);
+        activeSub.activatePlan(SubscriptionPlan.PRO, "cs_active_pro", "cus_10", java.time.Instant.now());
+
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.of(activeSub));
+        when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var firstCancel = cancelUseCase.handle(10L);
+        assertThat(firstCancel.isSuccess()).isTrue();
+        var result = firstCancel.toOptional().orElseThrow();
+        assertThat(result.plan()).isNull();
+        assertThat(result.planCode()).isNull();
+        assertThat(result.status()).isEqualTo("CANCELED");
+        assertThat(result.currentPeriodStart()).isNull();
+        assertThat(result.currentPeriodEnd()).isNull();
+
+        var secondCancel = cancelUseCase.handle(10L);
+        assertThat(secondCancel.isFailure()).isTrue();
     }
 }

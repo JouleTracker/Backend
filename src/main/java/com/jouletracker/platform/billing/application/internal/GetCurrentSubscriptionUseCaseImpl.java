@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Retrieves the persisted subscription for the user, or returns the default active Starter tier.
+ * Retrieves the persisted subscription for the user, or returns an unsubscribed ({@code NONE}) projection.
  */
 @Service
 @NullMarked
@@ -25,7 +25,7 @@ public class GetCurrentSubscriptionUseCaseImpl implements GetCurrentSubscription
     @Transactional(readOnly = true)
     public SubscriptionResult handle(Long userId) {
         Subscription subscription = subscriptionRepository.findByUserId(userId)
-                .orElseGet(() -> Subscription.createDefault(userId));
+                .orElseGet(() -> Subscription.createNone(userId));
         return SubscriptionResult.fromAggregate(subscription);
     }
 }

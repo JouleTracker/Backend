@@ -13,13 +13,13 @@ public record SubscriptionResource(
         @Schema(description = "User ID", example = "1")
         Long userId,
 
-        @Schema(description = "Normalized lowercase plan identifier", example = "plus")
-        String plan,
+        @Schema(description = "Normalized lowercase plan identifier, or null when no active plan", example = "plus", nullable = true)
+        @Nullable String plan,
 
-        @Schema(description = "Canonical plan code", example = "PLUS")
-        String planCode,
+        @Schema(description = "Canonical plan code, or null when no active plan", example = "PLUS", nullable = true)
+        @Nullable String planCode,
 
-        @Schema(description = "Subscription status", example = "ACTIVE")
+        @Schema(description = "Subscription status (NONE, ACTIVE, PENDING_PAYMENT, CANCELED)", example = "ACTIVE")
         String status,
 
         @Schema(description = "Current billing cycle start timestamp")

@@ -91,6 +91,6 @@ public class CreateCheckoutSessionUseCaseImpl implements CreateCheckoutSessionUs
                 .map(origin -> origin.replaceAll("/+$", ""))
                 .filter(origin -> !origin.isEmpty())
                 .findFirst()
-                .orElse("http://localhost:4200");
+                .orElse(ApplicationProperties.DEFAULT_PRODUCTION_FRONTEND_URL);
     }
 }

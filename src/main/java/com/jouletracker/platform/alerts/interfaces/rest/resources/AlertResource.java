@@ -37,6 +37,12 @@ public record AlertResource(
         @Schema(description = "Alert severity code (info, warning, critical)", example = "warning")
         String severity,
 
+        @Schema(description = "Localized severity label", example = "Advertencia")
+        String severityLabel,
+
+        @Schema(description = "Localized recommended action for the alert")
+        String recommendedAction,
+
         @Schema(description = "Target route path in frontend", example = "/dispositivos")
         String actionUrl,
 

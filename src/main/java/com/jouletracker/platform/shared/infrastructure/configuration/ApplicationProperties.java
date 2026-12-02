@@ -10,6 +10,8 @@ import org.springframework.validation.annotation.Validated;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Top-level application configuration properties for frontend integration and transactional links.
@@ -22,9 +24,11 @@ import java.net.URISyntaxException;
 @ConfigurationProperties(prefix = "application")
 public class ApplicationProperties {
 
+    public static final String DEFAULT_PRODUCTION_FRONTEND_URL = "https://jouletracker-front.onrender.com";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(ApplicationProperties.class);
 
-    private String frontendUrl = "http://localhost:4200";
+    private String frontendUrl = DEFAULT_PRODUCTION_FRONTEND_URL;
     private @Nullable String emailVerificationUrl = "";
     private @Nullable String passwordResetUrl = "";
 
@@ -84,13 +88,36 @@ public class ApplicationProperties {
     }
 
     private String validateFrontendBaseUrl() {
+        List<String> origins = getAllowedFrontendOrigins();
+        return origins.getFirst();
+    }
+
+    /**
+     * Parses, validates, and normalizes all configured frontend origins from {@code FRONTEND_BASE_URL}
+     * (supporting either a single URL or a comma-separated list of origins without trailing slashes).
+     *
+     * @return list of normalized HTTP/HTTPS origins
+     * @throws IllegalStateException if no valid origin is configured or any origin is malformed
+     */
+    public List<String> getAllowedFrontendOrigins() {
         if (frontendUrl == null || frontendUrl.isBlank()) {
             LOGGER.error("Missing required FRONTEND_BASE_URL (application.frontend-url) configuration.");
             throw new IllegalStateException("FRONTEND_BASE_URL (application.frontend-url) must be configured and non-blank");
         }
-        String trimmed = frontendUrl.trim();
-        validateHttpUri(trimmed, "FRONTEND_BASE_URL");
-        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        List<String> origins = Arrays.stream(frontendUrl.split(","))
+                .map(String::trim)
+                .filter(candidate -> !candidate.isEmpty())
+                .map(candidate -> {
+                    validateHttpUri(candidate, "FRONTEND_BASE_URL");
+                    return candidate.replaceAll("/+$", "");
+                })
+                .distinct()
+                .toList();
+        if (origins.isEmpty()) {
+            LOGGER.error("Missing required FRONTEND_BASE_URL (application.frontend-url) configuration.");
+            throw new IllegalStateException("FRONTEND_BASE_URL (application.frontend-url) must be configured and non-blank");
+        }
+        return origins;
     }
 
     private void validateHttpUri(String candidate, String propertyName) {

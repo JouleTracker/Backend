@@ -1,9 +1,11 @@
 package com.jouletracker.platform.shared.infrastructure.seeding;
 
 import com.jouletracker.platform.alerts.domain.model.aggregates.Alert;
+import com.jouletracker.platform.alerts.domain.model.aggregates.NotificationPreferences;
 import com.jouletracker.platform.alerts.domain.model.valueobjects.AlertSeverity;
 import com.jouletracker.platform.alerts.domain.model.valueobjects.AlertStatus;
 import com.jouletracker.platform.alerts.domain.repositories.AlertRepository;
+import com.jouletracker.platform.alerts.domain.repositories.NotificationPreferencesRepository;
 import com.jouletracker.platform.businessenergy.domain.model.aggregates.BusinessArea;
 import com.jouletracker.platform.businessenergy.domain.repositories.BusinessAreaRepository;
 import com.jouletracker.platform.devices.domain.model.aggregates.Device;
@@ -52,6 +54,7 @@ public class DemoDataSeeder {
     private final BusinessAreaRepository businessAreaRepository;
     private final EnergyMeasurementRepository energyMeasurementRepository;
     private final AlertRepository alertRepository;
+    private final NotificationPreferencesRepository notificationPreferencesRepository;
 
     public DemoDataSeeder(
             UserRepository userRepository,
@@ -61,7 +64,8 @@ public class DemoDataSeeder {
             ApplianceProfileRepository applianceProfileRepository,
             BusinessAreaRepository businessAreaRepository,
             EnergyMeasurementRepository energyMeasurementRepository,
-            AlertRepository alertRepository) {
+            AlertRepository alertRepository,
+            NotificationPreferencesRepository notificationPreferencesRepository) {
         this.userRepository = userRepository;
         this.passwordHashingService = passwordHashingService;
         this.deviceRepository = deviceRepository;
@@ -70,6 +74,7 @@ public class DemoDataSeeder {
         this.businessAreaRepository = businessAreaRepository;
         this.energyMeasurementRepository = energyMeasurementRepository;
         this.alertRepository = alertRepository;
+        this.notificationPreferencesRepository = notificationPreferencesRepository;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -109,6 +114,15 @@ public class DemoDataSeeder {
                 && businessAreaRepository.findAllByUserId(businessUserId).isEmpty()
                 && deviceRepository.findAllByUserId(businessUserId).isEmpty()) {
             seedBusinessSampleData(businessUserId);
+        }
+
+        ensureDefaultNotificationPreferences(homeUserId);
+        ensureDefaultNotificationPreferences(businessUserId);
+    }
+
+    private void ensureDefaultNotificationPreferences(Long userId) {
+        if (userId != null && notificationPreferencesRepository.findByUserId(userId).isEmpty()) {
+            notificationPreferencesRepository.save(new NotificationPreferences(userId, true, false));
         }
     }
 
@@ -151,19 +165,19 @@ public class DemoDataSeeder {
 
         Sensor fridgeSensor = createSensorIfAbsent(
                 userId, "Sensor Cocina", "JoulePlug-Pro", "JT-HOME-001",
-                0.18, 2.15, fridge, matchProfile(profiles, "Refrigeradora"), 1.80
+                0.18, 2.15, fridge, matchProfile(profiles, "Refrigeradora"), 1.80, null
         );
         Sensor acSensor = createSensorIfAbsent(
                 userId, "Sensor Sala A/C", "JouleClamp-20A", "JT-HOME-002",
-                1.35, 5.40, ac, matchProfile(profiles, "Aire Acondicionado"), 4.50
+                1.35, 5.40, ac, matchProfile(profiles, "Aire Acondicionado"), 4.50, null
         );
         Sensor heaterSensor = createSensorIfAbsent(
                 userId, "Sensor Baño Terma", "JouleRelay-16A", "JT-HOME-003",
-                1.45, 3.85, waterHeater, matchProfile(profiles, "Terma"), 3.20
+                1.45, 3.85, waterHeater, matchProfile(profiles, "Terma"), 3.20, null
         );
         createSensorIfAbsent(
                 userId, "Sensor Dormitorio TV", "JoulePlug-Mini", "JT-HOME-004",
-                0.03, 0.55, tv, matchProfile(profiles, "Televisor"), 0.70
+                0.03, 0.55, tv, matchProfile(profiles, "Televisor"), 0.70, null
         );
 
         seedMeasurementsForDevices(userId, List.of(
@@ -199,15 +213,15 @@ public class DemoDataSeeder {
     private void seedBusinessSampleData(Long userId) {
         List<ApplianceProfile> profiles = applianceProfileRepository.findAll();
 
-        businessAreaRepository.save(new BusinessArea(
+        BusinessArea cocinaIndustrial = businessAreaRepository.save(new BusinessArea(
                 null, userId, "Cocina Industrial", "Piso 1",
                 "Equipos de refrigeración comercial, hornos y preparación.", "kitchen"
         ));
-        businessAreaRepository.save(new BusinessArea(
+        BusinessArea salonPrincipal = businessAreaRepository.save(new BusinessArea(
                 null, userId, "Salón Principal", "Piso 1",
                 "Iluminación de atención al cliente, climatización y vitrinas.", "storefront"
         ));
-        businessAreaRepository.save(new BusinessArea(
+        BusinessArea cajaYOficina = businessAreaRepository.save(new BusinessArea(
                 null, userId, "Caja y Oficina", "Piso 2",
                 "Punto de venta POS, servidor local y equipos administrativos.", "point_of_sale"
         ));
@@ -231,19 +245,23 @@ public class DemoDataSeeder {
 
         Sensor freezerSensor = createSensorIfAbsent(
                 userId, "Sensor Cocina Industrial", "JouleClamp-30A", "JT-MYPE-001",
-                0.62, 8.90, freezer, matchProfile(profiles, "Refrigeradora"), 8.50
+                0.62, 8.90, freezer, matchProfile(profiles, "Refrigeradora"), 8.50,
+                cocinaIndustrial.getId()
         );
         Sensor coolerSensor = createSensorIfAbsent(
                 userId, "Sensor Vitrina Salón", "JoulePlug-Pro", "JT-MYPE-002",
-                0.48, 6.40, displayCooler, matchProfile(profiles, "Refrigeradora"), 6.50
+                0.48, 6.40, displayCooler, matchProfile(profiles, "Refrigeradora"), 6.50,
+                salonPrincipal.getId()
         );
         Sensor acSensor = createSensorIfAbsent(
                 userId, "Sensor Climatización Salón", "JouleClamp-30A", "JT-MYPE-003",
-                1.85, 11.20, shopAc, matchProfile(profiles, "Aire Acondicionado"), 9.00
+                1.85, 11.20, shopAc, matchProfile(profiles, "Aire Acondicionado"), 9.00,
+                salonPrincipal.getId()
         );
         Sensor posSensor = createSensorIfAbsent(
                 userId, "Sensor Caja POS", "JoulePlug-Pro", "JT-MYPE-004",
-                0.24, 2.85, posTerminal, matchProfile(profiles, "Computadora"), 3.20
+                0.24, 2.85, posTerminal, matchProfile(profiles, "Computadora"), 3.20,
+                cajaYOficina.getId()
         );
 
         seedMeasurementsForDevices(userId, List.of(
@@ -279,7 +297,8 @@ public class DemoDataSeeder {
             Double todayKwh,
             Device device,
             ApplianceProfile profile,
-            Double recommendedDailyKwh) {
+            Double recommendedDailyKwh,
+            Long businessAreaId) {
         SerialNumber sn = new SerialNumber(serial);
         if (sensorRepository.existsBySerialNumber(sn)) {
             return sensorRepository.findBySerialNumber(sn).orElse(null);
@@ -301,20 +320,28 @@ public class DemoDataSeeder {
                 recommendedDailyKwh,
                 "Hace 1 min"
         );
+        if (businessAreaId != null) {
+            sensor.assignBusinessArea(businessAreaId);
+        }
         return sensorRepository.save(sensor);
     }
 
     private void seedMeasurementsForDevices(Long userId, List<DeviceSeedInfo> devices) {
         LocalDateTime now = LocalDateTime.now();
+        int currentHour = now.getHour();
 
         for (DeviceSeedInfo info : devices) {
             Long sensorId = info.sensor != null ? info.sensor.getId() : null;
 
-            // Today hourly intervals (every 3 hours up to current time)
-            for (int hoursAgo = 9; hoursAgo >= 0; hoursAgo -= 3) {
-                LocalDateTime ts = now.minusHours(hoursAgo).withMinute(0).withSecond(0).withNano(0);
-                double factor = 0.85 + (hoursAgo % 4) * 0.08;
-                saveMeasurement(userId, sensorId, info.device, info.basePowerKw * factor, info.slotKwh * factor, ts);
+            // Today intraday hourly readings staying strictly within today's date
+            for (int hour = 0; hour <= currentHour; hour += 2) {
+                LocalDateTime ts = now.toLocalDate().atTime(hour, 0);
+                double factor = 0.70 + ((hour % 6) * 0.08);
+                saveMeasurement(userId, sensorId, info.device, info.basePowerKw * factor, (info.slotKwh * 0.45) * factor, ts);
+            }
+            if (currentHour % 2 != 0) {
+                LocalDateTime ts = now.toLocalDate().atTime(currentHour, 0);
+                saveMeasurement(userId, sensorId, info.device, info.basePowerKw, info.slotKwh * 0.45, ts);
             }
 
             // Past 6 days (weekly & monthly windows)

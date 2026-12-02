@@ -3,6 +3,9 @@ package com.jouletracker.platform.iam.domain.services;
 
 import com.jouletracker.platform.iam.domain.model.valueobjects.EmailAddress;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Locale;
 
 /**
  * Domain service contract for transactional email delivery.
@@ -37,6 +40,24 @@ public interface EmailService {
             String recipientName,
             String resetToken
     );
+
+    /**
+     * Sends a localized password recovery email containing
+     * a single-use, time-limited reset token link.
+     * Defaults to Spanish ({@code es}) when {@code locale} is omitted.
+     *
+     * @param recipient the recipient email address
+     * @param recipientName the full name of the recipient
+     * @param resetToken the unique password recovery token
+     * @param locale optional target locale (defaults to {@code es})
+     */
+    default void sendPasswordResetEmail(
+            EmailAddress recipient,
+            String recipientName,
+            String resetToken,
+            @Nullable Locale locale) {
+        sendPasswordResetEmail(recipient, recipientName, resetToken);
+    }
 
     /**
      * TS-19: Sends a critical energy consumption alert

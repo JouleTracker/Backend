@@ -57,9 +57,9 @@ class AlertsControllerTest {
     void getAlertsShouldReturn200WithFrontendCompatibleResources() throws Exception {
         Alert alert = new Alert(
                 1L, 1L, 10L, 5L,
-                "Daily limit exceeded: Sensor Cocina",
-                "Device Refrigeradora consumed 3.50 kWh today.",
-                AlertSeverity.WARNING, "/dispositivos", false, AlertStatus.ACTIVE,
+                "Daily limit exceeded (critical): Sensor Climatización Salón",
+                "Device Aire Acondicionado Local consumed 11.20 kWh today (recommended limit: 9.00 kWh/day).",
+                AlertSeverity.CRITICAL, "/dispositivos", false, AlertStatus.ACTIVE,
                 LocalDateTime.now().minusMinutes(5)
         );
         when(alertQueryService.handle(any(GetAlertsByUserIdQuery.class))).thenReturn(List.of(alert));
@@ -67,10 +67,35 @@ class AlertsControllerTest {
         mockMvc.perform(get("/api/v1/alerts").param("userId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].severity").value("warning"))
+                .andExpect(jsonPath("$[0].title").value("Límite diario excedido (crítico): Sensor Climatización Salón"))
+                .andExpect(jsonPath("$[0].description").value("El equipo Aire Acondicionado Local consumió 11.20 kWh hoy (límite recomendado: 9.00 kWh/día)."))
+                .andExpect(jsonPath("$[0].severity").value("critical"))
+                .andExpect(jsonPath("$[0].severityLabel").value("Crítica"))
+                .andExpect(jsonPath("$[0].recommendedAction").isNotEmpty())
                 .andExpect(jsonPath("$[0].status").value("Activa"))
                 .andExpect(jsonPath("$[0].read").value(false))
                 .andExpect(jsonPath("$[0].actionUrl").value("/dispositivos"));
+    }
+
+    @Test
+    void getAlertsShouldTranslateSystemAlertsToEnglishWhenAcceptLanguageIsEnglish() throws Exception {
+        Alert alert = new Alert(
+                2L, 1L, 10L, 5L,
+                "Límite diario excedido (crítico): Sensor Climatización Salón",
+                "El equipo Aire Acondicionado Local consumió 11.20 kWh hoy (límite recomendado: 9.00 kWh/día).",
+                AlertSeverity.CRITICAL, "/dispositivos", false, AlertStatus.ACTIVE,
+                LocalDateTime.now().minusMinutes(5)
+        );
+        when(alertQueryService.handle(any(GetAlertsByUserIdQuery.class))).thenReturn(List.of(alert));
+
+        mockMvc.perform(get("/api/v1/alerts")
+                        .param("userId", "1")
+                        .header("Accept-Language", "en-US,en;q=0.9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Daily limit exceeded (critical): Sensor Climatización Salón"))
+                .andExpect(jsonPath("$[0].description").value("Device Aire Acondicionado Local consumed 11.20 kWh today (recommended limit: 9.00 kWh/day)."))
+                .andExpect(jsonPath("$[0].severityLabel").value("Critical"))
+                .andExpect(jsonPath("$[0].status").value("Active"));
     }
 
     @Test
