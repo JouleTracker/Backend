@@ -17,7 +17,7 @@ public class Subscription {
 
     private @Nullable Long id;
     private final Long userId;
-    private SubscriptionPlan plan;
+    private @Nullable SubscriptionPlan plan;
     private SubscriptionStatus status;
     private @Nullable String stripeCustomerId;
     private @Nullable String stripeCheckoutSessionId;
@@ -27,7 +27,7 @@ public class Subscription {
     public Subscription(
             @Nullable Long id,
             Long userId,
-            SubscriptionPlan plan,
+            @Nullable SubscriptionPlan plan,
             SubscriptionStatus status,
             @Nullable String stripeCustomerId,
             @Nullable String stripeCheckoutSessionId,
@@ -35,7 +35,7 @@ public class Subscription {
             @Nullable Instant currentPeriodEnd) {
         this.id = id;
         this.userId = Objects.requireNonNull(userId, "User ID must not be null");
-        this.plan = Objects.requireNonNull(plan, "Subscription plan must not be null");
+        this.plan = plan;
         this.status = Objects.requireNonNull(status, "Subscription status must not be null");
         this.stripeCustomerId = stripeCustomerId;
         this.stripeCheckoutSessionId = stripeCheckoutSessionId;
@@ -44,23 +44,33 @@ public class Subscription {
     }
 
     /**
-     * Creates a default active Starter subscription for a user without a persisted billing record yet.
+     * Creates an unsubscribed record ({@code plan = null}, {@code status = NONE}) for a user
+     * who has not selected or activated a subscription plan yet.
      *
      * @param userId the user identifier
-     * @return default {@link Subscription}
+     * @return {@link Subscription} without an active plan
      */
-    public static Subscription createDefault(Long userId) {
-        Instant now = Instant.now();
+    public static Subscription createNone(Long userId) {
         return new Subscription(
                 null,
                 userId,
-                SubscriptionPlan.STARTER,
-                SubscriptionStatus.ACTIVE,
+                null,
+                SubscriptionStatus.NONE,
                 null,
                 null,
-                now,
-                now.plus(30, ChronoUnit.DAYS)
+                null,
+                null
         );
+    }
+
+    /**
+     * Alias for creating a default subscription without an active plan ({@link #createNone(Long)}).
+     *
+     * @param userId the user identifier
+     * @return {@link Subscription} without an active plan
+     */
+    public static Subscription createDefault(Long userId) {
+        return createNone(userId);
     }
 
     /**
@@ -98,6 +108,26 @@ public class Subscription {
         this.currentPeriodEnd = activatedAt.plus(30, ChronoUnit.DAYS);
     }
 
+    /**
+     * Cancels the user's active subscription, clearing plan entitlements and billing cycle dates
+     * and marking the lifecycle status as {@link SubscriptionStatus#CANCELED}.
+     */
+    public void cancel() {
+        this.plan = null;
+        this.status = SubscriptionStatus.CANCELED;
+        this.stripeCheckoutSessionId = null;
+        this.currentPeriodStart = null;
+        this.currentPeriodEnd = null;
+    }
+
+    public boolean isActive() {
+        return this.status == SubscriptionStatus.ACTIVE && this.plan != null;
+    }
+
+    public boolean isCanceled() {
+        return this.status == SubscriptionStatus.CANCELED;
+    }
+
     public @Nullable Long getId() {
         return id;
     }
@@ -110,7 +140,7 @@ public class Subscription {
         return userId;
     }
 
-    public SubscriptionPlan getPlan() {
+    public @Nullable SubscriptionPlan getPlan() {
         return plan;
     }
 
