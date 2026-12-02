@@ -44,12 +44,12 @@ public class SubscriptionEntity extends AuditablePersistenceEntity {
     private Long userId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "plan", nullable = false, length = 30)
-    private SubscriptionPlan plan = SubscriptionPlan.STARTER;
+    @Column(name = "plan", nullable = true, length = 30)
+    private SubscriptionPlan plan;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
-    private SubscriptionStatus status = SubscriptionStatus.ACTIVE;
+    private SubscriptionStatus status = SubscriptionStatus.NONE;
 
     @Column(name = "stripe_customer_id", length = 120)
     private String stripeCustomerId;

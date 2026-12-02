@@ -10,6 +10,7 @@ import com.jouletracker.platform.alerts.domain.model.commands.MarkAlertAsReadCom
 import com.jouletracker.platform.alerts.domain.model.valueobjects.AlertSeverity;
 import com.jouletracker.platform.alerts.domain.model.valueobjects.AlertStatus;
 import com.jouletracker.platform.alerts.domain.repositories.AlertRepository;
+import com.jouletracker.platform.alerts.domain.services.AlertLocalizer;
 import com.jouletracker.platform.devices.interfaces.acl.DevicesContextFacade;
 import com.jouletracker.platform.devices.interfaces.acl.SensorThresholdSnapshot;
 import com.jouletracker.platform.iam.interfaces.acl.IamContextFacade;
@@ -22,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -239,12 +239,10 @@ public class AlertCommandServiceImpl implements AlertCommandService {
                 // so warnings cannot suppress critical notifications.
                 String title =
                         severity == AlertSeverity.CRITICAL
-                                ? "Daily limit exceeded (critical): " + sensorDisplayName
-                                : "Daily limit exceeded: " + sensorDisplayName;
+                                ? AlertLocalizer.dailyLimitCriticalTitle(sensorDisplayName)
+                                : AlertLocalizer.dailyLimitWarningTitle(sensorDisplayName);
 
-                String description = String.format(
-                        Locale.US,
-                        "Device %s consumed %.2f kWh today (recommended limit: %.2f kWh/day).",
+                String description = AlertLocalizer.dailyLimitDescription(
                         deviceDisplayName,
                         todayKwh,
                         dailyLimit
@@ -258,11 +256,9 @@ public class AlertCommandServiceImpl implements AlertCommandService {
                 ).ifPresent(created::add);
 
             } else if (todayKwh >= dailyLimit * PREVENTIVE_THRESHOLD_RATIO) {
-                String title = "Preventive consumption warning: " + sensorDisplayName;
+                String title = AlertLocalizer.preventiveWarningTitle(sensorDisplayName);
 
-                String description = String.format(
-                        Locale.US,
-                        "Device %s reached %.2f kWh of %.2f kWh recommended daily.",
+                String description = AlertLocalizer.preventiveWarningDescription(
                         deviceDisplayName,
                         todayKwh,
                         dailyLimit
@@ -287,10 +283,8 @@ public class AlertCommandServiceImpl implements AlertCommandService {
         Double powerLimitKw = snapshot.devicePowerLimitKw();
 
         if (powerLimitKw != null && powerLimitKw > 0 && effectivePowerKw > powerLimitKw) {
-            String title = "Power excess detected: " + deviceDisplayName;
-            String description = String.format(
-                    Locale.US,
-                    "Instantaneous power of %.2f kW exceeds the configured limit of %.2f kW.",
+            String title = AlertLocalizer.powerExcessTitle(deviceDisplayName);
+            String description = AlertLocalizer.powerExcessDescription(
                     effectivePowerKw,
                     powerLimitKw
             );

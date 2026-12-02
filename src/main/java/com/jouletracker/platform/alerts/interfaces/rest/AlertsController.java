@@ -8,6 +8,7 @@ import com.jouletracker.platform.alerts.domain.model.commands.MarkAlertAsReadCom
 import com.jouletracker.platform.alerts.domain.model.queries.GetActiveAlertsByUserIdQuery;
 import com.jouletracker.platform.alerts.domain.model.queries.GetAlertsByUserIdQuery;
 import com.jouletracker.platform.alerts.domain.model.valueobjects.AlertSeverity;
+import com.jouletracker.platform.alerts.domain.services.AlertLocalizer;
 import com.jouletracker.platform.alerts.interfaces.rest.resources.AlertResource;
 import com.jouletracker.platform.alerts.interfaces.rest.resources.CreateAlertResource;
 import com.jouletracker.platform.alerts.interfaces.rest.transform.AlertResourceAssembler;
@@ -21,6 +22,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -29,6 +31,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * REST controller exposing consumption alert evaluation and acknowledgement endpoints (TS-14, US-27).
@@ -62,14 +65,16 @@ public class AlertsController {
     public ResponseEntity<List<AlertResource>> getAlerts(
             @RequestParam(required = false, defaultValue = "1") Long userId,
             @RequestParam(required = false) Boolean activeOnly,
-            @RequestParam(required = false) String severity) {
+            @RequestParam(required = false) String severity,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 
+        Locale locale = AlertLocalizer.resolveLocale(acceptLanguage);
         List<Alert> alerts = (Boolean.TRUE.equals(activeOnly) || (severity != null && !severity.isBlank()))
                 ? alertQueryService.handle(new GetActiveAlertsByUserIdQuery(userId, severity))
                 : alertQueryService.handle(new GetAlertsByUserIdQuery(userId));
 
         var resources = alerts.stream()
-                .map(AlertResourceAssembler::toResourceFromEntity)
+                .map(alert -> AlertResourceAssembler.toResourceFromEntity(alert, locale))
                 .toList();
         return ResponseEntity.ok(resources);
     }
@@ -87,11 +92,13 @@ public class AlertsController {
                     content = @Content(array = @ArraySchema(schema = @Schema(implementation = AlertResource.class))))
     })
     public ResponseEntity<List<AlertResource>> getActiveCriticalAlerts(
-            @RequestParam(required = false, defaultValue = "1") Long userId) {
+            @RequestParam(required = false, defaultValue = "1") Long userId,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 
+        Locale locale = AlertLocalizer.resolveLocale(acceptLanguage);
         var alerts = alertQueryService.handle(new GetActiveAlertsByUserIdQuery(userId, "critical"));
         var resources = alerts.stream()
-                .map(AlertResourceAssembler::toResourceFromEntity)
+                .map(alert -> AlertResourceAssembler.toResourceFromEntity(alert, locale))
                 .toList();
         return ResponseEntity.ok(resources);
     }
@@ -150,12 +157,14 @@ public class AlertsController {
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<?> markAlertAsRead(
-            @PathVariable @Parameter(description = "Alert ID", example = "1") Long id) {
+            @PathVariable @Parameter(description = "Alert ID", example = "1") Long id,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 
+        Locale locale = AlertLocalizer.resolveLocale(acceptLanguage);
         var result = alertCommandService.handle(new MarkAlertAsReadCommand(id));
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
-                AlertResourceAssembler::toResourceFromEntity,
+                alert -> AlertResourceAssembler.toResourceFromEntity(alert, locale),
                 HttpStatus.OK
         );
     }
@@ -172,8 +181,9 @@ public class AlertsController {
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<?> updateAlertAsRead(
-            @PathVariable @Parameter(description = "Alert ID", example = "1") Long id) {
+            @PathVariable @Parameter(description = "Alert ID", example = "1") Long id,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 
-        return markAlertAsRead(id);
+        return markAlertAsRead(id, acceptLanguage);
     }
 }

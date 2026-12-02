@@ -1,5 +1,6 @@
 package com.jouletracker.platform.recommendations.application.internal.queryservices;
 
+import com.jouletracker.platform.recommendations.application.internal.services.DynamicRecommendationGeneratorService;
 import com.jouletracker.platform.recommendations.domain.model.aggregates.Recommendation;
 import com.jouletracker.platform.recommendations.domain.model.queries.GetRecommendationsByUserIdQuery;
 import com.jouletracker.platform.recommendations.domain.repositories.RecommendationRepository;
@@ -45,5 +46,25 @@ class RecommendationQueryServiceImplTest {
 
         assertTrue(results.isEmpty());
         verifyNoInteractions(recommendationRepository);
+    }
+
+    @Test
+    void handleShouldGenerateDynamicRecommendationsWhenStoredListIsEmpty() {
+        DynamicRecommendationGeneratorService generator = org.mockito.Mockito.mock(DynamicRecommendationGeneratorService.class);
+        RecommendationQueryServiceImpl serviceWithGenerator =
+                new RecommendationQueryServiceImpl(recommendationRepository, generator);
+
+        Recommendation generated = new Recommendation(
+                10L, 2L, "Optimiza la climatización de Aire Acondicionado Local",
+                "Ajusta a 24 °C", 60.0, 42.0, "Climatización", false, LocalDateTime.now()
+        );
+        when(recommendationRepository.findAllByUserId(2L)).thenReturn(List.of());
+        when(generator.generateMissingRecommendations(2L, List.of())).thenReturn(List.of(generated));
+
+        List<Recommendation> results = serviceWithGenerator.handle(new GetRecommendationsByUserIdQuery(2L));
+
+        assertEquals(1, results.size());
+        assertEquals("Climatización", results.getFirst().getCategory());
+        assertEquals(60.0, results.getFirst().getEstimatedSavingKwh());
     }
 }

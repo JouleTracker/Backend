@@ -180,14 +180,91 @@ class BrevoEmailServiceTest {
 
         BrevoSendSmtpEmailRequest request = captor.getValue();
         assertThat(request.to().getFirst().name()).isEqualTo("Rodrigo");
+        assertThat(request.subject()).isEqualTo("Restablece tu contraseña de JouleTracker");
         assertThat(request.htmlContent())
-                .contains("Hello <strong>Rodrigo</strong>,")
+                .contains("<html lang=\"es\">")
+                .contains("Solicitud de recuperación de contraseña")
+                .contains("Hola <strong>Rodrigo</strong>,")
+                .contains("Restablecer contraseña")
+                .contains("30 minutos")
+                .contains("Si no solicitaste restablecer tu contraseña")
                 .doesNotContain("Rodrigo rodrigo");
+        assertThat(request.textContent())
+                .contains("Hola Rodrigo,")
+                .contains("30 minutos")
+                .contains("Si no solicitaste restablecer tu contraseña");
 
         assertThat(BrevoEmailService.formatGreetingName("rodrigo", "rodrigo")).isEqualTo("rodrigo");
         assertThat(BrevoEmailService.formatGreetingName("rodrigo", "RODRIGO")).isEqualTo("rodrigo");
         assertThat(BrevoEmailService.formatGreetingName("rodrigo", "")).isEqualTo("rodrigo");
         assertThat(BrevoEmailService.formatGreetingName("rodrigo", null)).isEqualTo("rodrigo");
         assertThat(BrevoEmailService.formatGreetingName("Jane", "Doe")).isEqualTo("Jane Doe");
+    }
+
+    @Test
+    @DisplayName("Should support English password reset email when English locale is explicitly requested")
+    void shouldSupportEnglishPasswordResetEmailWhenLocaleIsEnglish() {
+        emailService.sendPasswordResetEmail(
+                EmailAddress.of("jane.doe@jouletracker.com"),
+                "Jane Doe",
+                "reset-token-en",
+                java.util.Locale.ENGLISH
+        );
+
+        ArgumentCaptor<BrevoSendSmtpEmailRequest> captor = ArgumentCaptor.forClass(BrevoSendSmtpEmailRequest.class);
+        verify(brevoRestClient).sendTransactionalEmail(captor.capture());
+
+        BrevoSendSmtpEmailRequest request = captor.getValue();
+        assertThat(request.subject()).isEqualTo("Reset your JouleTracker password");
+        assertThat(request.htmlContent())
+                .contains("<html lang=\"en\">")
+                .contains("Password Recovery Request")
+                .contains("Hello <strong>Jane Doe</strong>,")
+                .contains("Reset Password");
+        assertThat(request.textContent())
+                .contains("Hello Jane Doe,")
+                .contains("30 minutes");
+    }
+
+    @Test
+    @DisplayName("Should include plain-text fallback and dispatch asynchronously when async executor is configured")
+    void shouldDispatchAsynchronouslyWithTextContent() throws Exception {
+        var dispatched = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService asyncExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            var asyncService = new BrevoEmailService(
+                    brevoRestClient,
+                    brevoProperties,
+                    applicationProperties,
+                    new VerificationTokenProperties(),
+                    new PasswordResetTokenProperties(),
+                    task -> asyncExecutor.execute(() -> {
+                        try {
+                            task.run();
+                        } finally {
+                            dispatched.countDown();
+                        }
+                    })
+            );
+
+            asyncService.sendVerificationEmail(
+                    EmailAddress.of("async.user@jouletracker.com"),
+                    "Async User",
+                    "async-token-789"
+            );
+
+            assertThat(dispatched.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+            ArgumentCaptor<BrevoSendSmtpEmailRequest> captor = ArgumentCaptor.forClass(BrevoSendSmtpEmailRequest.class);
+            verify(brevoRestClient).sendTransactionalEmail(captor.capture());
+
+            BrevoSendSmtpEmailRequest request = captor.getValue();
+            assertThat(request.textContent())
+                    .isNotBlank()
+                    .contains("Async User")
+                    .contains("async-token-789");
+        } finally {
+            asyncExecutor.close();
+        }
     }
 }

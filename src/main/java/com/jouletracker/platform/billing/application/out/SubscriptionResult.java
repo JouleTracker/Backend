@@ -1,6 +1,7 @@
 package com.jouletracker.platform.billing.application.out;
 
 import com.jouletracker.platform.billing.domain.model.aggregates.Subscription;
+import com.jouletracker.platform.billing.domain.model.valueobjects.SubscriptionPlan;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -13,17 +14,18 @@ import java.util.Locale;
 @NullMarked
 public record SubscriptionResult(
         Long userId,
-        String plan,
-        String planCode,
+        @Nullable String plan,
+        @Nullable String planCode,
         String status,
         @Nullable Instant currentPeriodStart,
         @Nullable Instant currentPeriodEnd) {
 
     public static SubscriptionResult fromAggregate(Subscription subscription) {
+        SubscriptionPlan activePlan = subscription.getPlan();
         return new SubscriptionResult(
                 subscription.getUserId(),
-                subscription.getPlan().name().toLowerCase(Locale.ROOT),
-                subscription.getPlan().name(),
+                activePlan != null ? activePlan.name().toLowerCase(Locale.ROOT) : null,
+                activePlan != null ? activePlan.name() : null,
                 subscription.getStatus().name(),
                 subscription.getCurrentPeriodStart(),
                 subscription.getCurrentPeriodEnd()

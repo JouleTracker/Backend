@@ -89,7 +89,12 @@ class AlertCommandServiceImplTest {
 
         assertTrue(
                 alerts.get(0).getTitle()
-                        .contains("Daily limit exceeded")
+                        .contains("Límite diario excedido")
+        );
+
+        assertEquals(
+                "El equipo Refrigeradora consumió 3.50 kWh hoy (límite recomendado: 3.00 kWh/día).",
+                alerts.get(0).getDescription()
         );
 
         assertFalse(alerts.get(0).isRead());
@@ -134,7 +139,12 @@ class AlertCommandServiceImplTest {
 
         assertTrue(
                 alerts.get(0).getTitle()
-                        .contains("Preventive consumption warning")
+                        .contains("Aviso preventivo de consumo")
+        );
+
+        assertEquals(
+                "El equipo Refrigeradora alcanzó 2.50 kWh de 3.00 kWh diarios recomendados.",
+                alerts.get(0).getDescription()
         );
 
         verifyNoInteractions(eventPublisher);
@@ -181,7 +191,12 @@ class AlertCommandServiceImplTest {
 
         assertTrue(
                 alerts.get(0).getTitle()
-                        .contains("Power excess detected")
+                        .contains("Exceso de potencia detectado")
+        );
+
+        assertEquals(
+                "La potencia instantánea de 2.80 kW supera el límite configurado de 2.00 kW.",
+                alerts.get(0).getDescription()
         );
 
         verify(eventPublisher, times(1))
@@ -337,7 +352,7 @@ class AlertCommandServiceImplTest {
         when(alertRepository.existsActiveByUserIdAndSensorIdAndTitle(
                 1L,
                 10L,
-                "Power excess detected: Aire Acondicionado"
+                "Exceso de potencia detectado: Aire Acondicionado"
         )).thenReturn(true);
 
         List<Alert> alerts = commandService.handle(
@@ -387,13 +402,13 @@ class AlertCommandServiceImplTest {
         when(alertRepository.existsActiveByUserIdAndSensorIdAndTitle(
                 1L,
                 10L,
-                "Daily limit exceeded: Sensor Cocina"
+                "Límite diario excedido: Sensor Cocina"
         )).thenReturn(false, true);
 
         when(alertRepository.existsActiveByUserIdAndSensorIdAndTitle(
                 1L,
                 10L,
-                "Daily limit exceeded (critical): Sensor Cocina"
+                "Límite diario excedido (crítico): Sensor Cocina"
         )).thenReturn(false);
 
         when(alertRepository.save(any(Alert.class)))
@@ -438,7 +453,7 @@ class AlertCommandServiceImplTest {
 
         assertTrue(
                 criticalAlerts.get(0).getTitle()
-                        .contains("(critical)")
+                        .contains("(crítico)")
         );
 
         verify(eventPublisher, times(1))

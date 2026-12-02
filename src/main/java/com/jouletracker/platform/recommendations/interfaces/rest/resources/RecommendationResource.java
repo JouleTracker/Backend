@@ -9,6 +9,9 @@ public record RecommendationResource(
         String description,
         Double estimatedSavingKwh,
         Double estimatedSavingAmount,
+        Double estimatedCo2AvoidedKg,
+        String impactLevel,
+        String priority,
         String category,
         boolean completed,
         LocalDateTime createdAt

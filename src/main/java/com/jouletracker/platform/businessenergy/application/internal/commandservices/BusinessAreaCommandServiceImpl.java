@@ -6,9 +6,12 @@ import com.jouletracker.platform.businessenergy.domain.model.aggregates.Business
 import com.jouletracker.platform.businessenergy.domain.model.commands.CreateBusinessAreaCommand;
 import com.jouletracker.platform.businessenergy.domain.model.commands.DeleteBusinessAreaCommand;
 import com.jouletracker.platform.businessenergy.domain.model.commands.UpdateBusinessAreaCommand;
+import com.jouletracker.platform.businessenergy.domain.model.events.BusinessAreaCriticalRecipientsConfiguredEvent;
 import com.jouletracker.platform.businessenergy.domain.repositories.BusinessAreaRepository;
 import com.jouletracker.platform.shared.application.result.ApplicationError;
 import com.jouletracker.platform.shared.application.result.Result;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,11 +23,21 @@ public class BusinessAreaCommandServiceImpl
         implements BusinessAreaCommandService {
 
     private final BusinessAreaRepository businessAreaRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public BusinessAreaCommandServiceImpl(
+            BusinessAreaRepository businessAreaRepository,
+            ApplicationEventPublisher eventPublisher) {
+
+        this.businessAreaRepository = businessAreaRepository;
+        this.eventPublisher = eventPublisher;
+    }
 
     public BusinessAreaCommandServiceImpl(
             BusinessAreaRepository businessAreaRepository) {
 
-        this.businessAreaRepository = businessAreaRepository;
+        this(businessAreaRepository, null);
     }
 
     @Override
@@ -92,6 +105,8 @@ public class BusinessAreaCommandServiceImpl
 
         BusinessArea savedBusinessArea =
                 businessAreaRepository.save(businessArea);
+
+        publishRecipientsConfiguredEventIfPresent(savedBusinessArea);
 
         return Result.success(savedBusinessArea);
     }
@@ -202,6 +217,8 @@ public class BusinessAreaCommandServiceImpl
         BusinessArea updatedArea =
                 businessAreaRepository.save(area);
 
+        publishRecipientsConfiguredEventIfPresent(updatedArea);
+
         return Result.success(updatedArea);
     }
 
@@ -266,5 +283,16 @@ public class BusinessAreaCommandServiceImpl
         businessAreaRepository.deleteById(command.id());
 
         return Result.success(null);
+    }
+
+    private void publishRecipientsConfiguredEventIfPresent(BusinessArea businessArea) {
+        if (eventPublisher != null
+                && businessArea != null
+                && businessArea.hasNotificationRecipients()) {
+            eventPublisher.publishEvent(new BusinessAreaCriticalRecipientsConfiguredEvent(
+                    businessArea.getId(),
+                    businessArea.getUserId()
+            ));
+        }
     }
 }

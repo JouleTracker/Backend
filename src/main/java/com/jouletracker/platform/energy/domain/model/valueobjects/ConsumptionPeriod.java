@@ -28,10 +28,10 @@ public enum ConsumptionPeriod {
         }
         String normalized = value.trim().toLowerCase();
         return switch (normalized) {
-            case "dia", "día" -> DAILY;
-            case "semana" -> WEEKLY;
-            case "mes" -> MONTHLY;
-            case "ano", "año" -> YEARLY;
+            case "dia", "día", "day", "today", "hoy", "hourly", "intraday" -> DAILY;
+            case "semana", "week" -> WEEKLY;
+            case "mes", "month" -> MONTHLY;
+            case "ano", "año", "year" -> YEARLY;
             default -> Arrays.stream(values())
                     .filter(p -> p.name().equalsIgnoreCase(normalized) || p.code.equalsIgnoreCase(normalized))
                     .findFirst()

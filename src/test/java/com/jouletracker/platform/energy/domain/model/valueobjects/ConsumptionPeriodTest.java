@@ -28,13 +28,18 @@ class ConsumptionPeriodTest {
     void fromStringShouldSupportSpanishAndEnglishPeriodCodes() {
         assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString("dia"));
         assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString("Día"));
+        assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString("day"));
+        assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString("hourly"));
         assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString("daily"));
         assertEquals(ConsumptionPeriod.WEEKLY, ConsumptionPeriod.fromString("semana"));
+        assertEquals(ConsumptionPeriod.WEEKLY, ConsumptionPeriod.fromString("week"));
         assertEquals(ConsumptionPeriod.WEEKLY, ConsumptionPeriod.fromString("weekly"));
         assertEquals(ConsumptionPeriod.MONTHLY, ConsumptionPeriod.fromString("mes"));
+        assertEquals(ConsumptionPeriod.MONTHLY, ConsumptionPeriod.fromString("month"));
         assertEquals(ConsumptionPeriod.MONTHLY, ConsumptionPeriod.fromString("MONTHLY"));
         assertEquals(ConsumptionPeriod.YEARLY, ConsumptionPeriod.fromString("ano"));
         assertEquals(ConsumptionPeriod.YEARLY, ConsumptionPeriod.fromString("año"));
+        assertEquals(ConsumptionPeriod.YEARLY, ConsumptionPeriod.fromString("year"));
         assertEquals(ConsumptionPeriod.YEARLY, ConsumptionPeriod.fromString("yearly"));
         assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString(null));
         assertEquals(ConsumptionPeriod.DAILY, ConsumptionPeriod.fromString(" "));

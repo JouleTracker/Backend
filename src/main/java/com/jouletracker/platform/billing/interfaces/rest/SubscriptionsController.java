@@ -1,5 +1,6 @@
 package com.jouletracker.platform.billing.interfaces.rest;
 
+import com.jouletracker.platform.billing.application.usecases.CancelSubscriptionUseCase;
 import com.jouletracker.platform.billing.application.usecases.ConfirmCheckoutSessionUseCase;
 import com.jouletracker.platform.billing.application.usecases.CreateCheckoutSessionUseCase;
 import com.jouletracker.platform.billing.application.usecases.GetCurrentSubscriptionUseCase;
@@ -46,16 +47,19 @@ public class SubscriptionsController {
     private final GetCurrentSubscriptionUseCase getCurrentSubscriptionUseCase;
     private final CreateCheckoutSessionUseCase createCheckoutSessionUseCase;
     private final ConfirmCheckoutSessionUseCase confirmCheckoutSessionUseCase;
+    private final CancelSubscriptionUseCase cancelSubscriptionUseCase;
     private final HandleStripeWebhookUseCase handleStripeWebhookUseCase;
 
     public SubscriptionsController(
             GetCurrentSubscriptionUseCase getCurrentSubscriptionUseCase,
             CreateCheckoutSessionUseCase createCheckoutSessionUseCase,
             ConfirmCheckoutSessionUseCase confirmCheckoutSessionUseCase,
+            CancelSubscriptionUseCase cancelSubscriptionUseCase,
             HandleStripeWebhookUseCase handleStripeWebhookUseCase) {
         this.getCurrentSubscriptionUseCase = getCurrentSubscriptionUseCase;
         this.createCheckoutSessionUseCase = createCheckoutSessionUseCase;
         this.confirmCheckoutSessionUseCase = confirmCheckoutSessionUseCase;
+        this.cancelSubscriptionUseCase = cancelSubscriptionUseCase;
         this.handleStripeWebhookUseCase = handleStripeWebhookUseCase;
     }
 
@@ -66,7 +70,7 @@ public class SubscriptionsController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
             summary = "Get current subscription",
-            description = "Retrieves the authenticated user's persisted subscription plan, defaulting to STARTER if no upgrade exists."
+            description = "Retrieves the authenticated user's persisted subscription plan, returning status NONE with plan=null if no active subscription exists."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Subscription retrieved successfully",
@@ -155,6 +159,39 @@ public class SubscriptionsController {
         }
 
         var result = confirmCheckoutSessionUseCase.handle(authenticated.getId(), request.sessionId());
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                result,
+                SubscriptionResourceAssembler::toResourceFromResult,
+                HttpStatus.OK
+        );
+    }
+
+    /**
+     * Cancels the authenticated user's active subscription plan.
+     */
+    @PostMapping("/cancel")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Cancel current subscription",
+            description = "Cancels the authenticated user's active subscription plan and marks its status as CANCELED."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Subscription canceled successfully",
+                    content = @Content(schema = @Schema(implementation = SubscriptionResource.class))),
+            @ApiResponse(responseCode = "401", description = "Authentication required",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Subscription is already canceled",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    })
+    public ResponseEntity<?> cancelMySubscription(@AuthenticationPrincipal @Nullable AuthenticatedUserDetails principal) {
+        AuthenticatedUserDetails authenticated = resolveAuthenticatedUser(principal);
+        if (authenticated == null || authenticated.getId() == null) {
+            return ProblemDetailFromApplicationErrorAssembler.toResponseFromApplicationError(
+                    ApplicationError.unauthorized("Full authentication is required to cancel a subscription")
+            );
+        }
+
+        var result = cancelSubscriptionUseCase.handle(authenticated.getId());
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 result,
                 SubscriptionResourceAssembler::toResourceFromResult,

@@ -56,7 +56,10 @@ class RecommendationsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].title").value("Unplug phantom loads"))
-                .andExpect(jsonPath("$[0].estimatedSavingKwh").value(12.0));
+                .andExpect(jsonPath("$[0].estimatedSavingKwh").value(12.0))
+                .andExpect(jsonPath("$[0].estimatedCo2AvoidedKg").value(5.4))
+                .andExpect(jsonPath("$[0].impactLevel").value("BAJO"))
+                .andExpect(jsonPath("$[0].priority").value("Baja"));
     }
 
     @Test
