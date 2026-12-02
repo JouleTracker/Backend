@@ -69,7 +69,7 @@ public class ConfirmCheckoutSessionUseCaseImpl implements ConfirmCheckoutSession
         }
 
         Subscription subscription = subscriptionRepository.findByUserId(userId)
-                .orElseGet(() -> Subscription.createDefault(userId));
+                .orElseGet(() -> Subscription.createNone(userId));
         subscription.activatePlan(
                 verification.plan(),
                 verification.sessionId(),
@@ -79,7 +79,7 @@ public class ConfirmCheckoutSessionUseCaseImpl implements ConfirmCheckoutSession
         Subscription saved = subscriptionRepository.save(subscription);
 
         LOGGER.info("Activated plan {} for user {} via Stripe Checkout session {}.",
-                saved.getPlan().name(), userId, verification.sessionId());
+                verification.plan().name(), userId, verification.sessionId());
         return Result.success(SubscriptionResult.fromAggregate(saved));
     }
 }
