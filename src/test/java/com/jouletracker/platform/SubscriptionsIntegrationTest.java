@@ -28,6 +28,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -97,13 +98,20 @@ class SubscriptionsIntegrationTest {
         mockMvc.perform(get("/api/v1/subscriptions/me"))
                 .andExpect(status().isUnauthorized());
 
-        // Default subscription before any upgrade -> STARTER
+        // Default subscription before any upgrade -> NONE with null plan
         mockMvc.perform(get("/api/v1/subscriptions/me")
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.plan").value("starter"))
-                .andExpect(jsonPath("$.planCode").value("STARTER"))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.plan").value(nullValue()))
+                .andExpect(jsonPath("$.planCode").value(nullValue()))
+                .andExpect(jsonPath("$.status").value("NONE"))
+                .andExpect(jsonPath("$.currentPeriodStart").value(nullValue()))
+                .andExpect(jsonPath("$.currentPeriodEnd").value(nullValue()));
+
+        // Canceling when user has no active subscription -> 409 Conflict
+        mockMvc.perform(post("/api/v1/subscriptions/cancel")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isConflict());
 
         when(stripeCheckoutGateway.createCheckoutSession(
                 eq(user.getId().value()),
@@ -185,5 +193,60 @@ class SubscriptionsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plan").value("plus"))
                 .andExpect(jsonPath("$.planCode").value("PLUS"));
+
+        // Cancel requires JWT
+        mockMvc.perform(post("/api/v1/subscriptions/cancel"))
+                .andExpect(status().isUnauthorized());
+
+        // Authenticated cancel clears active plan and sets CANCELED status
+        mockMvc.perform(post("/api/v1/subscriptions/cancel")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").value(nullValue()))
+                .andExpect(jsonPath("$.planCode").value(nullValue()))
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.currentPeriodStart").value(nullValue()))
+                .andExpect(jsonPath("$.currentPeriodEnd").value(nullValue()));
+
+        // Duplicate cancel returns 409 Conflict
+        mockMvc.perform(post("/api/v1/subscriptions/cancel")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isConflict());
+
+        // Re-subscribing to STARTER after canceling succeeds cleanly
+        when(stripeCheckoutGateway.createCheckoutSession(
+                eq(user.getId().value()),
+                eq(user.getEmail().value()),
+                eq(SubscriptionPlan.STARTER),
+                anyString(),
+                anyString()
+        )).thenReturn(new StripeCheckoutGateway.CheckoutSessionCreated(
+                "cs_test_resub_starter",
+                "https://checkout.stripe.com/c/pay/cs_test_resub_starter",
+                1900L,
+                "pen"
+        ));
+
+        mockMvc.perform(post("/api/v1/subscriptions/checkout-session")
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateCheckoutSessionRequest("STARTER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId").value("cs_test_resub_starter"))
+                .andExpect(jsonPath("$.plan").value("starter"));
+
+        when(stripeCheckoutGateway.retrieveCheckoutSession("cs_test_resub_starter"))
+                .thenReturn(new StripeCheckoutGateway.CheckoutSessionVerification(
+                        "cs_test_resub_starter", true, user.getId().value(), SubscriptionPlan.STARTER, "cus_test_1"
+                ));
+
+        mockMvc.perform(post("/api/v1/subscriptions/confirm")
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ConfirmCheckoutSessionRequest("cs_test_resub_starter"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").value("starter"))
+                .andExpect(jsonPath("$.planCode").value("STARTER"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 }

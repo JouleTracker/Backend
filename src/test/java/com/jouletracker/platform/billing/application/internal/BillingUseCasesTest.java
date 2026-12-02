@@ -175,4 +175,46 @@ class BillingUseCasesTest {
                 sub.getPlan() == SubscriptionPlan.PLUS && "cus_hook_1".equals(sub.getStripeCustomerId())
         ));
     }
+
+    @Test
+    @DisplayName("Should return NONE and null plan for new user without subscription")
+    void shouldReturnNoneForNewUser() {
+        var getUseCase = new GetCurrentSubscriptionUseCaseImpl(subscriptionRepository);
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.empty());
+
+        var result = getUseCase.handle(10L);
+
+        assertThat(result.plan()).isNull();
+        assertThat(result.planCode()).isNull();
+        assertThat(result.status()).isEqualTo("NONE");
+        assertThat(result.currentPeriodStart()).isNull();
+        assertThat(result.currentPeriodEnd()).isNull();
+    }
+
+    @Test
+    @DisplayName("Should cancel active subscription to null plan and reject cancel when no active subscription")
+    void shouldCancelActiveSubscriptionAndRejectDuplicateCancellation() {
+        var cancelUseCase = new CancelSubscriptionUseCaseImpl(subscriptionRepository);
+
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.empty());
+        assertThat(cancelUseCase.handle(10L).isFailure()).isTrue();
+
+        var activeSub = Subscription.createNone(10L);
+        activeSub.activatePlan(SubscriptionPlan.PRO, "cs_active_pro", "cus_10", java.time.Instant.now());
+
+        when(subscriptionRepository.findByUserId(10L)).thenReturn(Optional.of(activeSub));
+        when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var firstCancel = cancelUseCase.handle(10L);
+        assertThat(firstCancel.isSuccess()).isTrue();
+        var result = firstCancel.toOptional().orElseThrow();
+        assertThat(result.plan()).isNull();
+        assertThat(result.planCode()).isNull();
+        assertThat(result.status()).isEqualTo("CANCELED");
+        assertThat(result.currentPeriodStart()).isNull();
+        assertThat(result.currentPeriodEnd()).isNull();
+
+        var secondCancel = cancelUseCase.handle(10L);
+        assertThat(secondCancel.isFailure()).isTrue();
+    }
 }
