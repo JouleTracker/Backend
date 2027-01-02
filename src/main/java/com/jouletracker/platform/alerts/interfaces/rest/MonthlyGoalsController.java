@@ -131,6 +131,8 @@ public class MonthlyGoalsController {
             @ApiResponse(responseCode = "400", description = "Invalid update payload",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "404", description = "Monthly goal not found",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Monthly goal already exists for the target period",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     })
     public ResponseEntity<?> updateMonthlyGoal(

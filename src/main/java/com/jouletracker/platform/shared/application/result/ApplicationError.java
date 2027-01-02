@@ -1,6 +1,7 @@
 package com.jouletracker.platform.shared.application.result;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Represents an error that occurred in the application layer.
@@ -9,18 +10,27 @@ import org.jspecify.annotations.NullMarked;
  * @param code     A machine-readable error code (e.g., "PROFILE_ALREADY_EXISTS", "STUDENT_NOT_FOUND")
  * @param message  A human-readable error message
  * @param details  Optional additional context about the error
+ * @param field    Optional field or concept name associated with a validation error
  */
 @NullMarked
 public record ApplicationError(
         String code,
         String message,
-        String details) {
+        @Nullable String details,
+        @Nullable String field) {
 
     /**
      * Creates an ApplicationError with code and message only.
      */
     public ApplicationError(String code, String message) {
-        this(code, message, null);
+        this(code, message, null, null);
+    }
+
+    /**
+     * Creates an ApplicationError with code, message, and details.
+     */
+    public ApplicationError(String code, String message, @Nullable String details) {
+        this(code, message, details, null);
     }
 
     /**
@@ -30,7 +40,8 @@ public record ApplicationError(
         return new ApplicationError(
                 "VALIDATION_ERROR",
                 "Validation failed: %s".formatted(fieldOrConcept),
-                reason);
+                reason,
+                fieldOrConcept);
     }
 
     /**

@@ -9,12 +9,14 @@ import com.jouletracker.platform.alerts.domain.model.queries.GetMonthlyGoalsByUs
 import com.jouletracker.platform.alerts.domain.repositories.MonthlyGoalRepository;
 import com.jouletracker.platform.energy.domain.model.aggregates.EnergyMeasurement;
 import com.jouletracker.platform.energy.domain.repositories.EnergyMeasurementRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,13 +27,24 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class MonthlyGoalQueryServiceImpl implements MonthlyGoalQueryService {
 
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/Lima");
+
     private final MonthlyGoalRepository monthlyGoalRepository;
     private final EnergyMeasurementRepository energyMeasurementRepository;
+    private final Clock clock;
 
     public MonthlyGoalQueryServiceImpl(MonthlyGoalRepository monthlyGoalRepository,
                                        EnergyMeasurementRepository energyMeasurementRepository) {
+        this(monthlyGoalRepository, energyMeasurementRepository, Clock.system(DEFAULT_ZONE));
+    }
+
+    @Autowired
+    public MonthlyGoalQueryServiceImpl(MonthlyGoalRepository monthlyGoalRepository,
+                                       EnergyMeasurementRepository energyMeasurementRepository,
+                                       Clock clock) {
         this.monthlyGoalRepository = monthlyGoalRepository;
         this.energyMeasurementRepository = energyMeasurementRepository;
+        this.clock = clock != null ? clock : Clock.system(DEFAULT_ZONE);
     }
 
     @Override
@@ -54,9 +67,9 @@ public class MonthlyGoalQueryServiceImpl implements MonthlyGoalQueryService {
     @Override
     public Optional<MonthlyGoalProgress> handle(GetCurrentMonthlyGoalQuery query) {
         Long resolvedUserId = (query != null && query.userId() != null) ? query.userId() : 1L;
-        LocalDate now = LocalDate.now();
-        int resolvedYear = (query != null && query.year() != null) ? query.year() : now.getYear();
-        int resolvedMonth = (query != null && query.month() != null) ? query.month() : now.getMonthValue();
+        YearMonth currentPeriod = YearMonth.now(clock);
+        int resolvedYear = (query != null && query.year() != null) ? query.year() : currentPeriod.getYear();
+        int resolvedMonth = (query != null && query.month() != null) ? query.month() : currentPeriod.getMonthValue();
 
         return monthlyGoalRepository.findByUserIdAndYearAndMonth(resolvedUserId, resolvedYear, resolvedMonth)
                 .map(this::toProgress);
