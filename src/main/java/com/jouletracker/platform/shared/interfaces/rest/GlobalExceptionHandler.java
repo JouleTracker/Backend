@@ -20,8 +20,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.MissingResourceException;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 /**
@@ -45,24 +48,33 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
         var fieldErrors = ex.getBindingResult().getFieldErrors();
+        var globalErrors = ex.getBindingResult().getGlobalErrors();
         var validationPrefix = resolveMessageOrDefault("validation.field.prefix", "Campo");
-        var errorDetails = fieldErrors.isEmpty()
-                ? resolveMessageOrDefault("validation.request.failed", "Error de validación en la solicitud")
-                : fieldErrors.stream()
-                .map(error -> "%s %s: %s".formatted(
-                        validationPrefix,
-                        error.getField(),
-                        error.getDefaultMessage()
-                ))
-                .reduce((a, b) -> a + "; " + b)
-                .orElse(resolveMessageOrDefault("validation.request.failed", "Error de validación en la solicitud"));
 
-        var invalidParams = fieldErrors.stream()
-                .map(err -> Map.of(
-                        "field", err.getField(),
-                        "message", err.getDefaultMessage() != null ? err.getDefaultMessage() : "Valor inválido"
-                ))
-                .toList();
+        List<String> detailParts = new ArrayList<>();
+        List<Map<String, String>> invalidParams = new ArrayList<>();
+
+        for (var error : fieldErrors) {
+            String message = Objects.requireNonNullElse(error.getDefaultMessage(), "Valor inválido");
+            detailParts.add("%s %s: %s".formatted(validationPrefix, error.getField(), message));
+            invalidParams.add(Map.of(
+                    "field", error.getField(),
+                    "message", message
+            ));
+        }
+
+        for (var error : globalErrors) {
+            String message = Objects.requireNonNullElse(error.getDefaultMessage(), "Valor inválido");
+            detailParts.add(message);
+            invalidParams.add(Map.of(
+                    "field", error.getObjectName(),
+                    "message", message
+            ));
+        }
+
+        var errorDetails = detailParts.isEmpty()
+                ? resolveMessageOrDefault("validation.request.failed", "Error de validación en la solicitud")
+                : String.join("; ", detailParts);
 
         var applicationError = ApplicationError.validationError("request-body", errorDetails);
         var problemDetail = ProblemDetailFromApplicationErrorAssembler.toProblemDetailFromApplicationError(applicationError);

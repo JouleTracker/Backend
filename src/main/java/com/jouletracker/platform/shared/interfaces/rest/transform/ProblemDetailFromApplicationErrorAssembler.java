@@ -11,7 +11,9 @@ import org.springframework.http.ResponseEntity;
 
 import java.net.URI;
 import java.text.MessageFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
@@ -23,6 +25,7 @@ public final class ProblemDetailFromApplicationErrorAssembler {
 
     private static final String MESSAGES_BASENAME = "messages";
     private static final String ERROR_TYPE_PREFIX = "/api/v1/errors/";
+    private static final String REQUEST_BODY_FIELD = "request-body";
 
     private ProblemDetailFromApplicationErrorAssembler() {
     }
@@ -42,8 +45,19 @@ public final class ProblemDetailFromApplicationErrorAssembler {
         problemDetail.setTitle(toProblemTitle(error.code(), status));
         problemDetail.setProperty("code", error.code());
 
-        if (error.details() != null && !error.details().isBlank()) {
+        if (hasDetails(error)) {
             problemDetail.setProperty("details", error.details());
+        }
+
+        if ("VALIDATION_ERROR".equals(error.code())
+                && error.field() != null
+                && !error.field().isBlank()
+                && !REQUEST_BODY_FIELD.equals(error.field())) {
+            String paramMessage = hasDetails(error) ? error.details() : localizedMessage;
+            problemDetail.setProperty("invalidParams", List.of(Map.of(
+                    "field", error.field(),
+                    "message", paramMessage
+            )));
         }
 
         return problemDetail;
@@ -87,10 +101,18 @@ public final class ProblemDetailFromApplicationErrorAssembler {
     }
 
     private static String toLocalizedMessageFromApplicationError(ApplicationError error) {
+        if ("VALIDATION_ERROR".equals(error.code()) && hasDetails(error)) {
+            return error.details();
+        }
+
         String specificKey = toSpecificMessageKeyFromErrorCode(error.code());
         String specificMessage = toLocalizedMessageOrNull(specificKey, error.details(), toEntityNameFromErrorCode(error.code()));
         if (specificMessage != null) {
             return specificMessage;
+        }
+
+        if (error.code().endsWith("_CONFLICT") && hasDetails(error)) {
+            return error.details();
         }
 
         String fallbackKey = toMessageKeyFromErrorCode(error.code());
@@ -100,6 +122,10 @@ public final class ProblemDetailFromApplicationErrorAssembler {
                 error.details(),
                 toEntityNameFromErrorCode(error.code())
         );
+    }
+
+    private static boolean hasDetails(ApplicationError error) {
+        return error.details() != null && !error.details().isBlank();
     }
 
     private static String toSpecificMessageKeyFromErrorCode(String errorCode) {
